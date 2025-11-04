@@ -603,7 +603,11 @@ pub fn readRefOrFun(allocator: Allocator, it: *StringReader) !AstNode {
             const funName = it.selection();
             var argList = ArrayList(AstNode).empty;
             try readArgList(allocator, it, &argList);
-            const ret = AstNode{ .fun = AstFun{ .name = funName, .impl = try resolveBuiltin(funName), .args = argList.items } };
+            const ret = AstNode{ .fun = AstFun{
+                .name = funName,
+                .impl = try resolveBuiltin(funName),
+                .args = argList.items,
+            } };
 
             if (it.next()) |lahead| {
                 if (lahead == '.') {

@@ -21,8 +21,10 @@ pub const Builtin = struct {
 };
 
 const builtins = [_]Builtin{
+    // Invoke ops
     Builtin{ .name = "cmd", .impl = builtinCmd },
     Builtin{ .name = "pipe", .impl = builtinPipeCmd },
+    // String ops
     Builtin{ .name = "upper", .impl = builtinUpper },
     Builtin{ .name = "lower", .impl = builtinLower },
     Builtin{ .name = "first", .impl = builtinFirst },
@@ -32,6 +34,7 @@ const builtins = [_]Builtin{
     Builtin{ .name = "trim", .impl = builtinTrim },
     Builtin{ .name = "length", .impl = builtinLength },
     Builtin{ .name = "str", .impl = builtinStr },
+    // Comparators
     Builtin{ .name = "eq", .impl = builtinEq },
     Builtin{ .name = "startsWith", .impl = builtinStartsWith },
     Builtin{ .name = "endsWith", .impl = builtinEndsWith },
@@ -42,6 +45,9 @@ const builtins = [_]Builtin{
     Builtin{ .name = "not", .impl = builtinNot },
     Builtin{ .name = "and", .impl = builtinAnd },
     Builtin{ .name = "or", .impl = builtinOr },
+    // List operators
+    Builtin{ .name = "max", .impl = builtinMax },
+    Builtin{ .name = "min", .impl = builtinMin },
 };
 
 // Actual builtins
@@ -66,49 +72,49 @@ fn assertArgsEq(name: []const u8, expected: usize, actual: usize) !void {
     }
 }
 
-fn builtinUpper(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 1, fun.args.len);
-    const arg1 = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
+fn builtinUpper(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("upper", 1, args.len);
+    const arg1 = try resolveCharsValue(allocator, refMap, line, args[0]);
 
     const refBuf = try allocator.alloc(u8, arg1.len);
     _ = std.ascii.upperString(refBuf, arg1);
     return PrimitiveValue{ .chars = refBuf };
 }
 
-fn builtinLower(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 1, fun.args.len);
-    const arg1 = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
+fn builtinLower(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("lower", 1, args.len);
+    const arg1 = try resolveCharsValue(allocator, refMap, line, args[0]);
 
     const refBuf = try allocator.alloc(u8, arg1.len);
     _ = std.ascii.lowerString(refBuf, arg1);
     return PrimitiveValue{ .chars = refBuf };
 }
 
-fn builtinFirst(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
-    const arg1 = fun.args[0];
-    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(allocator, refMap, line, fun.args[1])).toInt()));
+fn builtinFirst(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("first", 2, args.len);
+    const arg1 = args[0];
+    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(allocator, refMap, line, args[1])).toInt()));
 
     var refStr = try resolveCharsValue(allocator, refMap, line, arg1);
     const result = refStr[0..(asInt)];
     return PrimitiveValue{ .chars = result };
 }
 
-fn builtinReplace(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    if ((fun.args.len % 2) != 1) {
+fn builtinReplace(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if ((args.len % 2) != 1) {
         std.debug.print(
             "Failed to execute '{s}', expects a odd number of arguments arguments but got {d}\n",
-            .{ fun.name, fun.args.len },
+            .{ "replace", args.len },
         );
         return DestructError.exec_arg_error;
     }
 
-    var ret = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
+    var ret = try resolveCharsValue(allocator, refMap, line, args[0]);
 
-    for (0..((fun.args.len - 1) / 2)) |i| {
+    for (0..((args.len - 1) / 2)) |i| {
         const start = i * 2 + 1;
-        const needle = try resolveCharsValue(allocator, refMap, line, fun.args[start]);
-        const replacement = try resolveCharsValue(allocator, refMap, line, fun.args[start + 1]);
+        const needle = try resolveCharsValue(allocator, refMap, line, args[start]);
+        const replacement = try resolveCharsValue(allocator, refMap, line, args[start + 1]);
 
         ret = try std.mem.replaceOwned(u8, allocator, ret, needle, replacement);
     }
@@ -116,33 +122,33 @@ fn builtinReplace(allocator: Allocator, refMap: []const RefMap, line: [][]const 
     return PrimitiveValue{ .chars = ret };
 }
 
-fn builtinTrim(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    if ((fun.args.len != 1) and (fun.args.len != 2)) {
+fn builtinTrim(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if ((args.len != 1) and (args.len != 2)) {
         std.debug.print(
             "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
-            .{ fun.name, fun.args.len },
+            .{ "trim", args.len },
         );
         return DestructError.exec_arg_error;
     }
 
-    const v = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
-    const trimChars = if (fun.args.len == 2) try resolveCharsValue(allocator, refMap, line, fun.args[1]) else " \t\n";
+    const v = try resolveCharsValue(allocator, refMap, line, args[0]);
+    const trimChars = if (args.len == 2) try resolveCharsValue(allocator, refMap, line, args[1]) else " \t\n";
 
     const trimmed = std.mem.trim(u8, v, trimChars);
 
     return PrimitiveValue{ .chars = trimmed };
 }
 
-fn builtinRPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    if ((fun.args.len != 2) and (fun.args.len != 3)) {
+fn builtinRPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if ((args.len != 2) and (args.len != 3)) {
         std.debug.print(
             "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
-            .{ fun.name, fun.args.len },
+            .{ "rpad", args.len },
         );
         return DestructError.exec_arg_error;
     }
-    const arg1 = fun.args[0];
-    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(allocator, refMap, line, fun.args[1])).toInt()));
+    const arg1 = args[0];
+    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(allocator, refMap, line, args[1])).toInt()));
 
     const refStr = try resolveCharsValue(allocator, refMap, line, arg1);
     //Exit early if no padding is nneeded
@@ -150,7 +156,7 @@ fn builtinRPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8,
         return PrimitiveValue{ .chars = refStr };
     }
     var result = try allocator.alloc(u8, asInt);
-    const filler = if (fun.args.len == 3) try resolveCharsValue(allocator, refMap, line, fun.args[2]) else " ";
+    const filler = if (args.len == 3) try resolveCharsValue(allocator, refMap, line, args[2]) else " ";
 
     for (0..asInt) |i| {
         if (i < refStr.len) {
@@ -163,16 +169,16 @@ fn builtinRPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8,
     return PrimitiveValue{ .chars = result };
 }
 
-fn builtinLPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    if ((fun.args.len != 2) and (fun.args.len != 3)) {
+fn builtinLPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if ((args.len != 2) and (args.len != 3)) {
         std.debug.print(
             "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
-            .{ fun.name, fun.args.len },
+            .{ "lpad", args.len },
         );
         return DestructError.exec_arg_error;
     }
-    const arg1 = fun.args[0];
-    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(allocator, refMap, line, fun.args[1])).toInt()));
+    const arg1 = args[0];
+    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(allocator, refMap, line, args[1])).toInt()));
 
     const refStr = try resolveCharsValue(allocator, refMap, line, arg1);
     var result = try allocator.alloc(u8, asInt);
@@ -181,7 +187,7 @@ fn builtinLPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8,
         return PrimitiveValue{ .chars = refStr };
     }
 
-    const filler = if (fun.args.len == 3) try resolveCharsValue(allocator, refMap, line, fun.args[2]) else " ";
+    const filler = if (args.len == 3) try resolveCharsValue(allocator, refMap, line, args[2]) else " ";
 
     const refOffset = asInt - refStr.len;
 
@@ -196,26 +202,26 @@ fn builtinLPad(allocator: Allocator, refMap: []const RefMap, line: [][]const u8,
     return PrimitiveValue{ .chars = result };
 }
 
-fn builtinStr(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
+fn builtinStr(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     var strBuf = std.ArrayList(u8).empty;
-    for (fun.args) |a| {
+    for (args) |a| {
         try strBuf.appendSlice(allocator, try resolveCharsValue(allocator, refMap, line, a));
     }
     return PrimitiveValue{ .chars = strBuf.items };
 }
 
-fn builtinCmd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    if (fun.args.len == 0) {
+fn builtinCmd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if (args.len == 0) {
         std.debug.print(
             "Failed to execute '{s}', expects atleast 1 arguments but got {d}\n",
-            .{ fun.name, fun.args.len },
+            .{ "cmd", args.len },
         );
         return DestructError.exec_arg_error;
     }
 
     var argbuff = std.ArrayList([]const u8).empty;
 
-    for (fun.args) |a| {
+    for (args) |a| {
         try argbuff.append(allocator, try resolveCharsValue(allocator, refMap, line, a));
     }
 
@@ -235,22 +241,22 @@ fn builtinCmd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, 
     return PrimitiveValue{ .chars = outStr };
 }
 
-fn builtinPipeCmd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    if (fun.args.len <= 1) {
+fn builtinPipeCmd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if (args.len <= 1) {
         std.debug.print(
             "Failed to execute '{s}', expects atleast 2 arguments but got {d}\n",
-            .{ fun.name, fun.args.len },
+            .{ "pipe", args.len },
         );
         return DestructError.exec_arg_error;
     }
 
-    const cmd = try resolveCharsValue(allocator, refMap, line, fun.args[1]);
-    const data = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
+    const cmd = try resolveCharsValue(allocator, refMap, line, args[1]);
+    const data = try resolveCharsValue(allocator, refMap, line, args[0]);
 
     var argbuff = std.ArrayList([]const u8).empty;
 
     try argbuff.append(allocator, cmd);
-    for (fun.args[2..]) |a| {
+    for (args[2..]) |a| {
         try argbuff.append(allocator, try resolveCharsValue(allocator, refMap, line, a));
     }
 
@@ -295,14 +301,14 @@ fn primBool(b: bool) PrimitiveValue {
     return PrimitiveValue{ .bool = b };
 }
 
-fn builtinEq(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
+fn builtinEq(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("eq", 2, args.len);
     if (debug) {
         std.debug.print("builtinEq \n", .{});
     }
 
-    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[0]);
-    var arg2 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[1]);
+    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
+    var arg2 = try resolvePrimitiveValue(allocator, refMap, line, args[1]);
 
     if (@as(PrimitiveValueType, arg1) == @as(PrimitiveValueType, arg2)) {
         return switch (arg1) {
@@ -316,10 +322,10 @@ fn builtinEq(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, f
     }
 }
 
-fn builtinStartsWith(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
-    const arg1 = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
-    const arg2 = try resolveCharsValue(allocator, refMap, line, fun.args[1]);
+fn builtinStartsWith(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("startsWith", 2, args.len);
+    const arg1 = try resolveCharsValue(allocator, refMap, line, args[0]);
+    const arg2 = try resolveCharsValue(allocator, refMap, line, args[1]);
     const ret = std.mem.startsWith(u8, arg1, arg2);
     if (debug) {
         std.debug.print("startsWith {s} {s} {any}\n", .{ arg1, arg2, ret });
@@ -327,90 +333,67 @@ fn builtinStartsWith(allocator: Allocator, refMap: []const RefMap, line: [][]con
     return PrimitiveValue{ .bool = ret };
 }
 
-fn builtinEndsWith(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
-    const arg1 = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
-    const arg2 = try resolveCharsValue(allocator, refMap, line, fun.args[1]);
+fn builtinEndsWith(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("endsWith", 2, args.len);
+    const arg1 = try resolveCharsValue(allocator, refMap, line, args[0]);
+    const arg2 = try resolveCharsValue(allocator, refMap, line, args[1]);
     return PrimitiveValue{ .bool = std.mem.endsWith(u8, arg1, arg2) };
 }
 
-fn builtinContains(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
-    const arg1 = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
-    const arg2 = try resolveCharsValue(allocator, refMap, line, fun.args[1]);
+fn builtinContains(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("contains", 2, args.len);
+    const arg1 = try resolveCharsValue(allocator, refMap, line, args[0]);
+    const arg2 = try resolveCharsValue(allocator, refMap, line, args[1]);
     return PrimitiveValue{ .bool = std.mem.indexOf(u8, arg1, arg2) != null };
 }
 
-fn builtinLength(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 1, fun.args.len);
-    const arg1 = try resolveCharsValue(allocator, refMap, line, fun.args[0]);
+fn builtinLength(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("length", 1, args.len);
+    const arg1 = try resolveCharsValue(allocator, refMap, line, args[0]);
     return PrimitiveValue{ .int = @intCast(arg1.len) };
 }
 
-fn builtinGt(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
-    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[0]);
-    var arg2 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[1]);
+fn builtinGt(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("gt", 2, args.len);
+    const arg1 = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
+    const arg2 = try resolvePrimitiveValue(allocator, refMap, line, args[1]);
+    const gt = try isGreaterThan(allocator, arg1, arg2);
 
-    if ((arg1 == PrimitiveValueType.int) or (arg2 == PrimitiveValueType.int)) {
-        const int1 = arg1.toInt() catch null;
-        const int2 = arg2.toInt() catch null;
-        if (int1) |in1| {
-            if (int2) |in2| {
-                return PrimitiveValue{ .bool = in1 > in2 };
-            }
-        }
-    }
-    const char1 = try arg1.toChars(allocator);
-    const char2 = try arg2.toChars(allocator);
-    const cmp = std.mem.order(u8, char1, char2);
-    return PrimitiveValue{ .bool = cmp == std.math.Order.gt };
+    return PrimitiveValue{ .bool = gt };
 }
 
-fn builtinLt(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 2, fun.args.len);
-    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[0]);
-    var arg2 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[1]);
-
-    if ((arg1 == PrimitiveValueType.int) or (arg2 == PrimitiveValueType.int)) {
-        const int1 = arg1.toInt() catch null;
-        const int2 = arg2.toInt() catch null;
-        if (int1) |in1| {
-            if (int2) |in2| {
-                return PrimitiveValue{ .bool = in1 < in2 };
-            }
-        }
-    }
-    const char1 = try arg1.toChars(allocator);
-    const char2 = try arg2.toChars(allocator);
-    const cmp = std.mem.order(u8, char1, char2);
-    return PrimitiveValue{ .bool = cmp == std.math.Order.lt };
+fn builtinLt(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("lt", 2, args.len);
+    const arg1 = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
+    const arg2 = try resolvePrimitiveValue(allocator, refMap, line, args[1]);
+    const lt = try isLessThan(allocator, arg1, arg2);
+    return PrimitiveValue{ .bool = lt };
 }
 
-fn builtinIf(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 3, fun.args.len);
-    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[0]);
+fn builtinIf(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("if", 3, args.len);
+    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
 
     if (debug) {
         std.debug.print("builtinIf {any} \n", .{arg1.toBool()});
     }
 
     if (arg1.toBool()) {
-        return try resolvePrimitiveValue(allocator, refMap, line, fun.args[1]);
+        return try resolvePrimitiveValue(allocator, refMap, line, args[1]);
     } else {
-        return resolvePrimitiveValue(allocator, refMap, line, fun.args[2]);
+        return resolvePrimitiveValue(allocator, refMap, line, args[2]);
     }
 }
 
-fn builtinNot(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    try assertArgsEq(fun.name, 1, fun.args.len);
-    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, fun.args[0]);
+fn builtinNot(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("not", 1, args.len);
+    var arg1 = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
 
     return PrimitiveValue{ .bool = !arg1.toBool() };
 }
 
-fn builtinAnd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    for (fun.args) |arg| {
+fn builtinAnd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    for (args) |arg| {
         var v = try resolvePrimitiveValue(allocator, refMap, line, arg);
         if (!v.toBool()) {
             return PrimitiveValue{ .bool = false };
@@ -419,12 +402,86 @@ fn builtinAnd(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, 
     return PrimitiveValue{ .bool = true };
 }
 
-fn builtinOr(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, fun: AstFun) !PrimitiveValue {
-    for (fun.args) |arg| {
+fn builtinOr(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    for (args) |arg| {
         var v = try resolvePrimitiveValue(allocator, refMap, line, arg);
         if (v.toBool()) {
             return PrimitiveValue{ .bool = true };
         }
     }
     return PrimitiveValue{ .bool = false };
+}
+
+fn isLessThan(allocator: Allocator, a: PrimitiveValue, b: PrimitiveValue) !bool {
+    if ((a == PrimitiveValueType.int) or (b == PrimitiveValueType.int)) {
+        const int1 = a.toInt() catch null;
+        const int2 = b.toInt() catch null;
+        if (int1) |in1| {
+            if (int2) |in2| {
+                return in1 < in2;
+            }
+        }
+    }
+    const char1 = try a.toChars(allocator);
+    const char2 = try b.toChars(allocator);
+    const cmp = std.mem.order(u8, char1, char2);
+    return cmp == std.math.Order.lt;
+}
+
+fn isGreaterThan(allocator: Allocator, a: PrimitiveValue, b: PrimitiveValue) !bool {
+    if ((a == PrimitiveValueType.int) or (b == PrimitiveValueType.int)) {
+        const int1 = a.toInt() catch null;
+        const int2 = b.toInt() catch null;
+        if (int1) |in1| {
+            if (int2) |in2| {
+                return in1 > in2;
+            }
+        }
+    }
+    const char1 = try a.toChars(allocator);
+    const char2 = try b.toChars(allocator);
+    const cmp = std.mem.order(u8, char1, char2);
+    return cmp == std.math.Order.gt;
+}
+
+fn builtinMin(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if (args.len < 1) {
+        std.debug.print(
+            "Failed to execute '{s}', expects atleast 1 arguments but got {d}\n",
+            .{ "min", args.len },
+        );
+        return DestructError.exec_arg_error;
+    }
+
+    var ret: PrimitiveValue = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
+
+    for (args[1..]) |arg| {
+        const newVal = try resolvePrimitiveValue(allocator, refMap, line, arg);
+        if (try isLessThan(allocator, newVal, ret)) {
+            ret = newVal;
+        }
+    }
+
+    return ret;
+}
+
+fn builtinMax(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if (args.len < 1) {
+        std.debug.print(
+            "Failed to execute '{s}', expects atleast 1 arguments but got {d}\n",
+            .{ "max", args.len },
+        );
+        return DestructError.exec_arg_error;
+    }
+
+    var ret: PrimitiveValue = try resolvePrimitiveValue(allocator, refMap, line, args[0]);
+
+    for (args[1..]) |arg| {
+        const newVal = try resolvePrimitiveValue(allocator, refMap, line, arg);
+        if (try isGreaterThan(allocator, newVal, ret)) {
+            ret = newVal;
+        }
+    }
+
+    return ret;
 }

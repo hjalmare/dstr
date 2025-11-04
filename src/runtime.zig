@@ -69,7 +69,7 @@ pub const AstNode = union(AstNodeType) {
     }
 };
 
-pub const BuiltinFn = *const fn (Allocator, []const RefMap, [][]const u8, AstFun) DestructError!PrimitiveValue;
+pub const BuiltinFn = *const fn (Allocator, []const RefMap, [][]const u8, []const AstNode) DestructError!PrimitiveValue;
 
 pub const ScopeDef = struct {
     sym: []const u8,
@@ -129,7 +129,7 @@ pub fn resolvePrimitiveValue(allocator: Allocator, refMap: []const RefMap, line:
     return switch (node) {
         .chars => PrimitiveValue{ .chars = node.chars },
         .ref => PrimitiveValue{ .chars = try resolveRef(refMap, line, node.ref) },
-        .fun => node.fun.impl(allocator, refMap, line, node.fun),
+        .fun => node.fun.impl(allocator, refMap, line, node.fun.args),
         .int => PrimitiveValue{ .int = node.int },
         .scopeDefs => DestructError.unknown_function,
     };

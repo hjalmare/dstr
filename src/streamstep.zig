@@ -35,17 +35,17 @@ pub const StreamStep = union(StreamStepType) {
             .sort => try self.sort.accept(line_allocator, refMap, line),
         };
     }
-    pub fn stop(self: *StreamStep, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *StreamStep, line_allocator: Allocator) DestructError!void {
         return switch (self.*) {
-            .collect => try self.collect.stop(),
-            .systemOut => try self.systemOut.stop(),
-            .exec => try self.exec.stop(),
-            .filter => try self.filter.stop(line_allocator),
-            .eval => try self.eval.stop(line_allocator),
-            .skip => try self.skip.stop(line_allocator),
-            .first => try self.first.stop(line_allocator),
-            .let => try self.let.stop(line_allocator),
-            .sort => try self.sort.stop(line_allocator),
+            .collect => try self.collect.reset(),
+            .systemOut => try self.systemOut.reset(),
+            .exec => try self.exec.reset(),
+            .filter => try self.filter.reset(line_allocator),
+            .eval => try self.eval.reset(line_allocator),
+            .skip => try self.skip.reset(line_allocator),
+            .first => try self.first.reset(line_allocator),
+            .let => try self.let.reset(line_allocator),
+            .sort => try self.sort.reset(line_allocator),
         };
     }
 };
@@ -101,8 +101,8 @@ pub const FilterStep = struct {
         return try self.next.accept(line_allocator, refMap, line);
     }
 
-    pub fn stop(self: *FilterStep, line_allocator: Allocator) DestructError!void {
-        try self.next.stop(line_allocator);
+    pub fn reset(self: *FilterStep, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(line_allocator);
     }
 };
 
@@ -131,8 +131,8 @@ pub const SkipStep = struct {
             return try self.next.accept(line_allocator, refMap, line);
         }
     }
-    pub fn stop(self: *SkipStep, line_allocator: Allocator) DestructError!void {
-        try self.next.stop(line_allocator);
+    pub fn reset(self: *SkipStep, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(line_allocator);
     }
 };
 
@@ -164,14 +164,18 @@ pub const FirstStep = struct {
         }
     }
 
-    pub fn stop(self: *FirstStep, line_allocator: Allocator) DestructError!void {
-        try self.next.stop(line_allocator);
+    pub fn reset(self: *FirstStep, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(line_allocator);
     }
 };
 
 pub const LetStep = struct {
     next: *StreamStep,
     scopeDefs: []const ScopeDef,
+    programAllocator: Allocator,
+    accummulators: [][]u8,
+    views: [][]u8,
+    refMap: []const RefMap,
 
     pub fn factory(programAllocator: Allocator, argList: []AstNode, nextStep: *StreamStep) DestructError!*StreamStep {
         if ((argList.len != 1) or (argList[0] != AstNodeType.scopeDefs)) {
@@ -179,27 +183,41 @@ pub const LetStep = struct {
             return DestructError.unexpected_char;
         }
 
+        var acc = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
+        var views = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
+
+        for (argList[0].scopeDefs, 0..) |_, i| {
+            acc[i] = try programAllocator.alloc(u8, 1024);
+            views[i] = acc[i][0..0];
+        }
+
         const ret = try programAllocator.create(StreamStep);
         ret.* = .{ .let = LetStep{
             .next = nextStep,
             .scopeDefs = argList[0].scopeDefs,
+            .programAllocator = programAllocator,
+            .accummulators = acc,
+            .views = views,
+            .refMap = &[_]RefMap{},
         } };
         return ret;
     }
 
     pub fn accept(self: *LetStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
-        var outLine = try line_allocator.alloc([]const u8, self.scopeDefs.len);
         var outrefs = try line_allocator.alloc(RefMap, self.scopeDefs.len);
         for (self.scopeDefs, 0..) |sd, i| {
             outrefs[i] = RefMap{ .name = sd.sym, .offset = @intCast(i) };
             const p = try resolveCharsValue(line_allocator, refMap, line, sd.node);
-            outLine[i] = p;
+            std.mem.copyForwards(u8, self.accummulators[i], p);
+            self.views[i] = self.accummulators[i][0..p.len];
         }
 
-        return self.next.accept(line_allocator, outrefs, outLine);
+        self.refMap = refMap;
+        return true;
     }
-    pub fn stop(self: *LetStep, line_allocator: Allocator) DestructError!void {
-        try self.next.stop(line_allocator);
+
+    pub fn reset(self: *LetStep, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(line_allocator);
     }
 };
 
@@ -259,7 +277,7 @@ pub const SortStep = struct {
         return std.mem.lessThan(u8, a.value, b.value);
     }
 
-    pub fn stop(self: *SortStep, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *SortStep, line_allocator: Allocator) DestructError!void {
         var sortRefs = try line_allocator.alloc(SortRef, self.bufferedInput.items.len);
         for (self.bufferedInput.items, 0..) |b, i| {
             const sortVal = try resolveCharsValue(line_allocator, b.refMap, b.line, self.sortBy);
@@ -275,7 +293,28 @@ pub const SortStep = struct {
                 break;
             }
         }
-        try self.next.stop(line_allocator);
+        try self.next.reset(line_allocator);
+    }
+};
+
+pub const ReduceStep = struct {
+    next: *StreamStep,
+    expressions: []const AstNode,
+    results: []runtime.PrimitiveValue,
+
+    pub fn accept(self: EvalStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+        var ret = ArrayList([]const u8).empty;
+        for (self.expressions) |pred| {
+            const p = try resolveCharsValue(line_allocator, refMap, line, pred);
+
+            try ret.append(line_allocator, p);
+        }
+
+        return try self.next.accept(line_allocator, refMap, ret.items);
+    }
+
+    pub fn reset(self: *EvalStep, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(line_allocator);
     }
 };
 
@@ -293,8 +332,8 @@ pub const EvalStep = struct {
 
         return try self.next.accept(line_allocator, refMap, ret.items);
     }
-    pub fn stop(self: *EvalStep, line_allocator: Allocator) DestructError!void {
-        try self.next.stop(line_allocator);
+    pub fn reset(self: *EvalStep, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(line_allocator);
     }
 };
 
@@ -329,7 +368,7 @@ pub const SystemOutStep = struct {
         };
         return true;
     }
-    pub fn stop(_: *SystemOutStep) DestructError!void {}
+    pub fn reset(_: *SystemOutStep) DestructError!void {}
 };
 
 pub const ExecStep = struct {
@@ -348,7 +387,7 @@ pub const ExecStep = struct {
         return true;
     }
 
-    pub fn stop(_: *ExecStep) DestructError!void {}
+    pub fn reset(_: *ExecStep) DestructError!void {}
 };
 
 pub const CollectStep = struct {
@@ -359,5 +398,5 @@ pub const CollectStep = struct {
         try self.items.append(self.allocator, line);
         return true;
     }
-    pub fn stop(_: *CollectStep) DestructError!void {}
+    pub fn reset(_: *CollectStep) DestructError!void {}
 };

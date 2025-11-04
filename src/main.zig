@@ -174,7 +174,7 @@ fn runProgram(programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !v
         // input = try stdin.takeDelimiterExclusive('\n');
     } else |_| {}
 
-    try pgm.stream.stop(lineAllocator);
+    try pgm.stream.reset(lineAllocator);
 }
 
 pub fn main() !void {
@@ -658,7 +658,7 @@ fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !
         .segments => try splitSegments(allocator, pgm.input.segments, input),
     };
     _ = try pgm.stream.accept(allocator, pgm.refMap, splatInput);
-    try pgm.stream.stop(allocator);
+    try pgm.stream.reset(allocator);
     const ret = colStep.collect.items.items[0];
     try assertStrSlice(ret, expected[0..]);
 }
