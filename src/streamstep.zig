@@ -22,6 +22,7 @@ pub const StreamStep = union(StreamStepType) {
     first: FirstStep,
     let: LetStep,
     sort: SortStep,
+
     pub fn accept(self: *StreamStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         return switch (self.*) {
             .collect => try self.collect.accept(line),
@@ -35,6 +36,7 @@ pub const StreamStep = union(StreamStepType) {
             .sort => try self.sort.accept(line_allocator, refMap, line),
         };
     }
+
     pub fn reset(self: *StreamStep, line_allocator: Allocator) DestructError!void {
         return switch (self.*) {
             .collect => try self.collect.reset(),
@@ -48,6 +50,11 @@ pub const StreamStep = union(StreamStepType) {
             .sort => try self.sort.reset(line_allocator),
         };
     }
+};
+
+const StreamStepFactoryResult = struct {
+    streamStep: StreamStep,
+    refMap: RefMap,
 };
 
 const StreamStepFactory = *const fn (Allocator, []AstNode, nextStep: *StreamStep) DestructError!*StreamStep;
@@ -172,10 +179,6 @@ pub const FirstStep = struct {
 pub const LetStep = struct {
     next: *StreamStep,
     scopeDefs: []const ScopeDef,
-    programAllocator: Allocator,
-    accummulators: [][]u8,
-    views: [][]u8,
-    refMap: []const RefMap,
 
     pub fn factory(programAllocator: Allocator, argList: []AstNode, nextStep: *StreamStep) DestructError!*StreamStep {
         if ((argList.len != 1) or (argList[0] != AstNodeType.scopeDefs)) {
@@ -195,25 +198,20 @@ pub const LetStep = struct {
         ret.* = .{ .let = LetStep{
             .next = nextStep,
             .scopeDefs = argList[0].scopeDefs,
-            .programAllocator = programAllocator,
-            .accummulators = acc,
-            .views = views,
-            .refMap = &[_]RefMap{},
         } };
         return ret;
     }
 
     pub fn accept(self: *LetStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         var outrefs = try line_allocator.alloc(RefMap, self.scopeDefs.len);
+        var outLine = try line_allocator.alloc([]const u8, self.scopeDefs.len);
         for (self.scopeDefs, 0..) |sd, i| {
             outrefs[i] = RefMap{ .name = sd.sym, .offset = @intCast(i) };
             const p = try resolveCharsValue(line_allocator, refMap, line, sd.node);
-            std.mem.copyForwards(u8, self.accummulators[i], p);
-            self.views[i] = self.accummulators[i][0..p.len];
+            outLine[i] = p;
         }
 
-        self.refMap = refMap;
-        return true;
+        return self.next.accept(line_allocator, outrefs, outLine);
     }
 
     pub fn reset(self: *LetStep, line_allocator: Allocator) DestructError!void {
@@ -300,8 +298,35 @@ pub const SortStep = struct {
 pub const ReduceStep = struct {
     next: *StreamStep,
     expressions: []const AstNode,
-    results: []runtime.PrimitiveValue,
+    accummulators: [][]u8,
+    views: [][]u8,
+    refMap: []const RefMap,
 
+    pub fn factory(programAllocator: Allocator, argList: []AstNode, nextStep: *StreamStep) DestructError!*StreamStep {
+        if ((argList.len != 1) or (argList[0] != AstNodeType.scopeDefs)) {
+            std.debug.print("Let step requires one scope definition param\n", .{});
+            return DestructError.unexpected_char;
+        }
+
+        var acc = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
+        var views = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
+
+        for (argList[0].scopeDefs, 0..) |_, i| {
+            acc[i] = try programAllocator.alloc(u8, 1024);
+            views[i] = acc[i][0..0];
+        }
+
+        const ret = try programAllocator.create(StreamStep);
+        ret.* = .{ .let = LetStep{
+            .next = nextStep,
+            .scopeDefs = argList[0].scopeDefs,
+            .programAllocator = programAllocator,
+            .accummulators = acc,
+            .views = views,
+            .refMap = &[_]RefMap{},
+        } };
+        return ret;
+    }
     pub fn accept(self: EvalStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         var ret = ArrayList([]const u8).empty;
         for (self.expressions) |pred| {
