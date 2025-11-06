@@ -11,7 +11,7 @@ const ScopeDef = runtime.ScopeDef;
 const resolvePrimitiveValue = runtime.resolvePrimitiveValue;
 const resolveCharsValue = runtime.resolveCharsValue;
 
-pub const StreamStepType = enum { collect, systemOut, exec, filter, eval, skip, first, let, sort };
+pub const StreamStepType = enum { collect, systemOut, exec, filter, eval, skip, first, let, sort, reduce };
 pub const StreamStep = union(StreamStepType) {
     collect: CollectStep,
     systemOut: SystemOutStep,
@@ -22,6 +22,7 @@ pub const StreamStep = union(StreamStepType) {
     first: FirstStep,
     let: LetStep,
     sort: SortStep,
+    reduce: ReduceStep,
 
     pub fn accept(self: *StreamStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         return switch (self.*) {
@@ -34,6 +35,7 @@ pub const StreamStep = union(StreamStepType) {
             .first => try self.first.accept(line_allocator, refMap, line),
             .let => try self.let.accept(line_allocator, refMap, line),
             .sort => try self.sort.accept(line_allocator, refMap, line),
+            .reduce => try self.reduce.accept(line_allocator, refMap, line),
         };
     }
 
@@ -48,6 +50,7 @@ pub const StreamStep = union(StreamStepType) {
             .first => try self.first.reset(line_allocator),
             .let => try self.let.reset(line_allocator),
             .sort => try self.sort.reset(line_allocator),
+            .reduce => try self.reduce.reset(line_allocator),
         };
     }
 };
@@ -69,6 +72,7 @@ const streamSteps = [_]StreamStepItem{
     StreamStepItem{ .name = "first", .factory = FirstStep.factory },
     StreamStepItem{ .name = "let", .factory = LetStep.factory },
     StreamStepItem{ .name = "sort", .factory = SortStep.factory },
+    StreamStepItem{ .name = "reduce", .factory = ReduceStep.factory },
 };
 
 pub fn resolveStreamStep(programAllocator: Allocator, name: []const u8, argList: []AstNode, nextStep: *StreamStep) DestructError!*StreamStep {
@@ -297,19 +301,20 @@ pub const SortStep = struct {
 
 pub const ReduceStep = struct {
     next: *StreamStep,
-    expressions: []const AstNode,
+    scopeDefs: []const ScopeDef,
+    programAllocator: Allocator,
     accummulators: [][]u8,
-    views: [][]u8,
-    refMap: []const RefMap,
+    views: [][]const u8,
 
     pub fn factory(programAllocator: Allocator, argList: []AstNode, nextStep: *StreamStep) DestructError!*StreamStep {
         if ((argList.len != 1) or (argList[0] != AstNodeType.scopeDefs)) {
             std.debug.print("Let step requires one scope definition param\n", .{});
             return DestructError.unexpected_char;
         }
+        //TODO: validate that the root of each scopedef is max, min etc
 
         var acc = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
-        var views = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
+        var views = try programAllocator.alloc([]const u8, argList[0].scopeDefs.len);
 
         for (argList[0].scopeDefs, 0..) |_, i| {
             acc[i] = try programAllocator.alloc(u8, 1024);
@@ -317,28 +322,45 @@ pub const ReduceStep = struct {
         }
 
         const ret = try programAllocator.create(StreamStep);
-        ret.* = .{ .let = LetStep{
+        ret.* = .{ .reduce = ReduceStep{
             .next = nextStep,
             .scopeDefs = argList[0].scopeDefs,
             .programAllocator = programAllocator,
             .accummulators = acc,
             .views = views,
-            .refMap = &[_]RefMap{},
         } };
         return ret;
     }
-    pub fn accept(self: EvalStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
-        var ret = ArrayList([]const u8).empty;
-        for (self.expressions) |pred| {
-            const p = try resolveCharsValue(line_allocator, refMap, line, pred);
 
-            try ret.append(line_allocator, p);
+    pub fn accept(self: *ReduceStep, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+        for (self.scopeDefs, 0..) |pred, i| {
+            var p: []const u8 = undefined;
+            if (self.views[i].len > 0) {
+                const fun = pred.node.fun;
+                const newArgs = try line_allocator.alloc(AstNode, fun.args.len + 1);
+                for (fun.args, 0..) |a, ai| {
+                    newArgs[ai] = a;
+                }
+                newArgs[newArgs.len - 1] = runtime.AstNode{ .chars = self.views[i] };
+                const res = try fun.impl(line_allocator, refMap, line, newArgs);
+                p = try res.toChars(line_allocator);
+            } else {
+                p = try resolveCharsValue(line_allocator, refMap, line, pred.node);
+            }
+            //TODO: chek p length and grow accumulator if needed
+            std.mem.copyForwards(u8, self.accummulators[i], p);
+            self.views[i] = self.accummulators[i][0..p.len];
         }
-
-        return try self.next.accept(line_allocator, refMap, ret.items);
+        return true;
     }
 
-    pub fn reset(self: *EvalStep, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *ReduceStep, line_allocator: Allocator) DestructError!void {
+        var outrefs = try line_allocator.alloc(RefMap, self.scopeDefs.len);
+
+        for (self.scopeDefs, 0..) |sd, i| {
+            outrefs[i] = RefMap{ .name = sd.sym, .offset = @intCast(i) };
+        }
+        _ = try self.next.accept(line_allocator, outrefs, self.views);
         try self.next.reset(line_allocator);
     }
 };

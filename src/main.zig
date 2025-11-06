@@ -429,6 +429,21 @@ test "stream.let2" {
     const expectedOutput = [_][]const u8{"AAaa"};
     try quickTest(src, input, expectedOutput[0..]);
 }
+test "stream.reduce.max" {
+    const src = "[a].reduce([b=a.max()]) b";
+    const input = [_][]const u8{ "bb", "aa" };
+
+    const expectedOutput = [_][]const u8{"bb"};
+    try quickMultiTest(src, input[0..], expectedOutput[0..]);
+}
+
+test "stream.reduce.min" {
+    const src = "[a].reduce([b=a.min()]) b";
+    const input = [_][]const u8{ "bb", "aa" };
+
+    const expectedOutput = [_][]const u8{"aa"};
+    try quickMultiTest(src, input[0..], expectedOutput[0..]);
+}
 // test "stream.group" {
 //     const src = "[a b].group(a [b=first(a) c=max(b)]) b c";
 //     const input = "aa bb\naa\ncc";
@@ -640,7 +655,12 @@ test "comp3 test" {
 }
 
 fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !void {
-    std.debug.print("\n", .{});
+    const inputs = [_][]const u8{input};
+    try quickMultiTest(src, inputs[0..], expected);
+}
+
+fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const []const u8) !void {
+    //std.debug.print("\n", .{});
     var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     const allocator = gpa.allocator();
     defer gpa.deinit();
@@ -653,11 +673,13 @@ fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !
     };
 
     const pgm = try compile(allocator, src, &colStep);
-    const splatInput = switch (pgm.input) {
-        .positional => try splitInput(allocator, input),
-        .segments => try splitSegments(allocator, pgm.input.segments, input),
-    };
-    _ = try pgm.stream.accept(allocator, pgm.refMap, splatInput);
+    for (inputs) |input| {
+        const splatInput = switch (pgm.input) {
+            .positional => try splitInput(allocator, input),
+            .segments => try splitSegments(allocator, pgm.input.segments, input),
+        };
+        _ = try pgm.stream.accept(allocator, pgm.refMap, splatInput);
+    }
     try pgm.stream.reset(allocator);
     const ret = colStep.collect.items.items[0];
     try assertStrSlice(ret, expected[0..]);
