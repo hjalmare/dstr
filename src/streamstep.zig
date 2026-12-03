@@ -311,6 +311,13 @@ pub const SortStep = struct {
     }
 
     fn sortFun(_: void, a: SortRef, b: SortRef) bool {
+        const a_int = std.fmt.parseInt(i64, a.value, 10) catch null;
+        const b_int = std.fmt.parseInt(i64, b.value, 10) catch null;
+        if (a_int) |ai| {
+            if (b_int) |bi| {
+                return ai < bi;
+            }
+        }
         return std.mem.lessThan(u8, a.value, b.value);
     }
 

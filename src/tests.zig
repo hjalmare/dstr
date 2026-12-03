@@ -783,6 +783,17 @@ test "stream: sort after let" {
     try quickMultiTest(src, inputs[0..], expectedOutput[0..]);
 }
 
+test "stream: sort numbers" {
+    const src = "[a].sort(a) a";
+    const inputs = [_][]const u8{ "10", "9", "100" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"9"},
+        &[_][]const u8{"10"},
+        &[_][]const u8{"100"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
 test "stream: sort short line" {
     const src = "[a b].sort(a) b";
     const inputs = [_][]const u8{ "x", "a b" };
