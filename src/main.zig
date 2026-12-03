@@ -590,6 +590,76 @@ test "Fail on missing paren in stream" {
     try failCompile(src, DestructError.unexpected_char);
 }
 
+// Regression tests for crash paths
+// ==========================================================
+
+test "function.rpad.empty.filler" {
+    const src = "[a] a.rpad(5 '')";
+    const input = "hi";
+    const expectedOutput = [_][]const u8{"hi"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function.lpad.empty.filler" {
+    const src = "[a] a.lpad(5 '')";
+    const input = "hi";
+    const expectedOutput = [_][]const u8{"hi"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function.replace.empty.needle" {
+    const src = "[a] a.replace('' 'x')";
+    const input = "aaaa";
+    const expectedOutput = [_][]const u8{"aaaa"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "stream.reduce.non.function" {
+    const src = "[a].reduce([b=a]) b";
+    try failCompile(src, DestructError.unexpected_char);
+}
+
+test "stream.reduce.long.line" {
+    var long_buf: [2000]u8 = undefined;
+    @memset(long_buf[0..], 'a');
+    const long = long_buf[0..];
+    const src = "[a].reduce([b=a.max()]) b";
+    const inputs = [_][]const u8{long};
+    const expectedOutput = [_][]const u8{long};
+    try quickMultiTest(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream.sort.after.let" {
+    const src = "[a].let([b=a.upper()]).sort(b) b";
+    const inputs = [_][]const u8{ "b", "a" };
+    const expectedOutput = [_][]const u8{"A"};
+    try quickMultiTest(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "input.crlf" {
+    const src = "[a b] b";
+    const input = "a b\r";
+    const expectedOutput = [_][]const u8{"b"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "segment.trailing.underscore" {
+    const src = "'foo{a}' a";
+    const input = "foo_";
+    const expectedOutput = [_][]const u8{"_"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "fail.unterminated.positional" {
+    const src = "[a b";
+    try failCompile(src, DestructError.unexpected_char);
+}
+
+test "fail.unterminated.segment" {
+    const src = "'foo{a}";
+    try failCompile(src, DestructError.unexpected_char);
+}
+
 fn soutStream() streamstep.StreamStep {
     const stdout = std.Io.File.stdout();
     return streamstep.StreamStep{ .systemOut = streamstep.SystemOutStep{ .writer = stdout } };

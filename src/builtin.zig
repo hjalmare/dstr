@@ -126,7 +126,7 @@ fn builtinReplace(io: std.Io, allocator: Allocator, refMap: []const RefMap, line
 fn builtinTrim(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     if ((args.len != 1) and (args.len != 2)) {
         std.debug.print(
-            "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
+            "Failed to execute '{s}', expects 1 or 2 arguments but got {d}\n",
             .{ "trim", args.len },
         );
         return DestructError.exec_arg_error;
@@ -238,6 +238,12 @@ fn builtinCmd(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: []
         return DestructError.invocation_error;
     };
 
+    if (!cp.term.success()) {
+        std.debug.print("Command '{s}' failed\n", .{argbuff.items[0]});
+
+        return DestructError.invocation_error;
+    }
+
     var outStr: []u8 = undefined;
     const out = cp.stdout;
     if ((out.len > 0) and (std.ascii.isWhitespace(out[out.len - 1]))) {
@@ -296,11 +302,17 @@ fn builtinPipeCmd(io: std.Io, allocator: Allocator, refMap: []const RefMap, line
         return DestructError.invocation_error;
     };
 
-    _ = child.wait(io) catch {
+    const term = child.wait(io) catch {
         std.debug.print("Failed to execute '{s}'\n", .{argbuff.items[0]});
 
         return DestructError.invocation_error;
     };
+
+    if (!term.success()) {
+        std.debug.print("Command '{s}' failed\n", .{argbuff.items[0]});
+
+        return DestructError.invocation_error;
+    }
 
     const out = multi_reader.toOwnedSlice(0) catch {
         return DestructError.invocation_error;

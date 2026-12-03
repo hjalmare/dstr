@@ -219,6 +219,7 @@ pub fn parseSegmentInput(allocator: Allocator, it: *StringReader) !InputParserRe
     }
 
     var charBuffer = ArrayList(u8).empty;
+    var closed = false;
 
     while (it.next()) |c| {
         switch (state) {
@@ -243,6 +244,7 @@ pub fn parseSegmentInput(allocator: Allocator, it: *StringReader) !InputParserRe
                         std.debug.print("\tBreaking with selection: '{s}' \n", .{it.selection()});
                     }
                     //it.select();
+                    closed = true;
                     break;
                 } else if (c == '\\') {
                     if (debug) {
@@ -273,6 +275,7 @@ pub fn parseSegmentInput(allocator: Allocator, it: *StringReader) !InputParserRe
                             std.debug.print("\tBreaking with selection: '{s}' \n", .{it.selection()});
                         }
                         it.select();
+                        closed = true;
                         break;
                     }
                     it.select();
@@ -290,6 +293,7 @@ pub fn parseSegmentInput(allocator: Allocator, it: *StringReader) !InputParserRe
                             std.debug.print("\tBreaking with selection: '{s}' \n", .{it.selection()});
                         }
                         it.select();
+                        closed = true;
                         break;
                     } else if (it.peek() == '\\') {
                         state = pssState.esc;
@@ -312,6 +316,8 @@ pub fn parseSegmentInput(allocator: Allocator, it: *StringReader) !InputParserRe
             },
         }
     }
+
+    if (!closed) return DestructError.unexpected_char;
 
     if (it.selection().len > 0) {
         if (debug) {
@@ -356,9 +362,11 @@ pub fn createPositionalRefMap(allocator: Allocator, symbols: [][]const u8) ![]Re
 
 pub fn parsePositionalInput(allocator: Allocator, it: *StringReader) !InputParserResult {
     var symbols = ArrayList([]const u8).empty;
+    var closed = false;
 
     while (it.next()) |c| {
         if (c == ']') {
+            closed = true;
             break;
         } else if (!isWhitespace(c)) {
             const sym = readSymbol(it);
@@ -381,9 +389,11 @@ pub fn parsePositionalInput(allocator: Allocator, it: *StringReader) !InputParse
         }
 
         if (it.peek() == ']') {
+            closed = true;
             break;
         }
     }
+    if (!closed) return DestructError.unexpected_char;
     const refMap = try createPositionalRefMap(allocator, symbols.items);
 
     return InputParserResult{ .parser = .{ .positional = symbols.items }, .refs = refMap };
@@ -393,10 +403,15 @@ pub fn compile(programAllocator: Allocator, source: []const u8, terminalStream: 
     var it = StringReader.init(source);
 
     const firstChar = if (it.nextNonWhitespace()) |c| c else return DestructError.InvalidCharacter;
-    const input = try switch (firstChar) {
+    const input = switch (firstChar) {
         '[' => parsePositionalInput(programAllocator, &it),
         '\'' => parseSegmentInput(programAllocator, &it),
         else => return DestructError.InvalidCharacter,
+    } catch |err| {
+        if (err == DestructError.unexpected_char) {
+            try it.printUnexpectedCharError(programAllocator);
+        }
+        return err;
     };
 
     const evalStep = try programAllocator.create(StreamStep);
