@@ -31,7 +31,6 @@ const debugReader = false;
 pub const Program = struct {
     input: InputParser,
     refMap: []const RefMap,
-    ex: ArrayList(AstNode), //Todo: rename to ast?
     stream: *StreamStep,
 };
 
@@ -170,18 +169,6 @@ const StringReader = struct {
 
         std.debug.print("{s}\n{s}\nUnexpected character: '{c}'\n", .{ .src = self.src, .pt = ln, .char = self.peek() });
     }
-
-    pub fn printUnexpectedtEofError(self: *StringReader, allocator: Allocator) !void {
-        var ln = try allocator.alloc(u8, self.offset);
-        defer allocator.free(ln);
-
-        for (ln, 0..) |_, i| {
-            ln[i] = '-';
-        }
-        ln[ln.len - 1] = '^';
-
-        std.debug.print("{s}\n{s}\nUnexpected end of string\n", .{ .src = self.src, .pt = ln });
-    }
 };
 
 fn readSymbol(it: *StringReader) []const u8 {
@@ -295,6 +282,9 @@ pub fn parseSegmentInput(allocator: Allocator, it: *StringReader) !InputParserRe
                         it.select();
                         closed = true;
                         break;
+                    } else if (it.peek() == '{') {
+                        std.debug.print("Adjacent refs are not supported\n", .{});
+                        return DestructError.unexpected_char;
                     } else if (it.peek() == '\\') {
                         state = pssState.esc;
                     }
@@ -461,7 +451,7 @@ pub fn compile(programAllocator: Allocator, source: []const u8, terminalStream: 
         prefix.deinit(programAllocator);
     }
     evalStep.* = StreamStep{ .eval = streamstep.EvalStep{ .next = terminalStream, .expressions = ex.items } };
-    return Program{ .input = input.parser, .refMap = input.refs, .ex = ex, .stream = stream };
+    return Program{ .input = input.parser, .refMap = input.refs, .stream = stream };
 }
 
 //Stream parser
@@ -782,15 +772,10 @@ pub fn readSymName(allocator: Allocator, it: *StringReader) DestructError![]cons
     it.skipWhitespace();
     it.select();
     const firstChar = it.peek();
-    // if (firstChar) |c| {
     if (!ascii.isAlphabetic(firstChar)) {
         _ = try it.printUnexpectedCharError(allocator);
         return DestructError.InvalidCharacter;
     }
-    // } else {
-    //     _ = try it.printUnexpectedtEofError(allocator);
-    //     return DestructError.unexpected_char;
-    // }
 
     _ = it.next();
     if (debug) {

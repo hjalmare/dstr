@@ -76,18 +76,10 @@ pub const ScopeDef = struct {
     node: AstNode,
 };
 
-pub const FunType = enum {};
 pub const AstFun = struct {
     name: []const u8,
     args: []const AstNode,
     impl: BuiltinFn,
-
-    pub fn assertArgsSize(self: AstFun, expected: usize) !void {
-        if (self.args.len != expected) {
-            std.debug.print("Failed to execute '{s}' expected {i} arguments but got {i}", .{ self.name, expected, self.args.len });
-            return DestructError.invocation_error;
-        }
-    }
 
     pub fn print(self: AstFun, allocator: Allocator, prefix: *ArrayList(u8)) DestructError!void {
         std.debug.print("{s}(fun {s}\n", .{ prefix.items, self.name });

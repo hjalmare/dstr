@@ -10,9 +10,6 @@ const streamstep = @import("./streamstep.zig");
 const compile = parser.compile;
 const DestructError = runtime.DestructError;
 const Program = parser.Program;
-const AstFun = runtime.AstFun;
-const AstNode = runtime.AstNode;
-const resolveCharsValue = runtime.resolveCharsValue;
 
 //Set to true for debug output
 const debug = false;
@@ -25,8 +22,6 @@ fn isWhitespace(c: u8) bool {
 
 //Space Separated String
 const SssMode = enum { START, WORD };
-
-const DelimiterType = enum { ws, chr, seq };
 
 fn splitInput(allocator: Allocator, input: []const u8) ![][]const u8 {
     var ret = ArrayList([]const u8).empty;
@@ -102,16 +97,6 @@ fn splitSegments(allocator: Allocator, segments: []const runtime.SegmentNode, in
     }
 
     return ret.items;
-}
-
-fn execLine(io: std.Io, allocator: Allocator, program: Program, line: [][]const u8) !ArrayList([]const u8) {
-    var ret = ArrayList([]const u8).empty;
-
-    for (program.ex.items) |ex| {
-        try ret.append(allocator, try resolveCharsValue(io, allocator, program.refMap, line, ex));
-    }
-
-    return ret;
 }
 
 fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !void {
@@ -660,27 +645,28 @@ test "fail.unterminated.segment" {
     try failCompile(src, DestructError.unexpected_char);
 }
 
-fn soutStream() streamstep.StreamStep {
-    const stdout = std.Io.File.stdout();
-    return streamstep.StreamStep{ .systemOut = streamstep.SystemOutStep{ .writer = stdout } };
-}
-
 fn failTest(src: []const u8, input: []const u8, expected_error: DestructError) !void {
     var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     const allocator = gpa.allocator();
     defer gpa.deinit();
 
-    var streamStep: streamstep.StreamStep = soutStream();
-    const pgm = compile(allocator, src, &streamStep) catch |err| {
+    var colStep = streamstep.StreamStep{
+        .collect = streamstep.CollectStep{
+            .allocator = allocator,
+            .items = std.ArrayList([][]const u8).empty,
+        },
+    };
+    const pgm = compile(allocator, src, &colStep) catch |err| {
         try expect(err == expected_error);
         return;
     };
     const splatInput = try splitInput(allocator, input);
 
-    _ = execLine(std.testing.io, allocator, pgm, splatInput) catch |err| {
+    _ = pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput) catch |err| {
         try expect(err == expected_error);
         return;
     };
+    try pgm.stream.reset(std.testing.io, allocator);
 
     return error.NotSame; //TODO: Change this error
 }
@@ -690,8 +676,13 @@ fn failCompile(src: []const u8, expected_error: DestructError) !void {
     const allocator = gpa.allocator();
     defer gpa.deinit();
 
-    var streamStep: streamstep.StreamStep = soutStream();
-    _ = compile(allocator, src, &streamStep) catch |err| {
+    var colStep = streamstep.StreamStep{
+        .collect = streamstep.CollectStep{
+            .allocator = allocator,
+            .items = std.ArrayList([][]const u8).empty,
+        },
+    };
+    _ = compile(allocator, src, &colStep) catch |err| {
         expect(err == expected_error) catch |e| {
             std.debug.print("Expected: {any} but got: {any}\n", .{ expected_error, err });
             return e;
@@ -703,33 +694,17 @@ fn failCompile(src: []const u8, expected_error: DestructError) !void {
 }
 
 test "comp2 test" {
-    var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    const allocator = gpa.allocator();
-    defer gpa.deinit();
     const src = "[ one _ two ] 'strings baby' one two";
-
     const input = "aa bb cc";
-    const splatInput = try splitInput(allocator, input);
-    var streamStep: streamstep.StreamStep = soutStream();
-    const pgm = try compile(allocator, src, &streamStep);
-    const ret = try execLine(std.testing.io, allocator, pgm, splatInput);
-    const expected = [_][]const u8{ "strings baby", "aa", "cc" };
-    try assertStrSlice(ret.items, expected[0..]);
+    const expectedOutput = [_][]const u8{ "strings baby", "aa", "cc" };
+    try quickTest(src, input, expectedOutput[0..]);
 }
 
 test "comp3 test" {
-    var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    const allocator = gpa.allocator();
-    defer gpa.deinit();
     const src = "[one _ two ] one 'strings {two}'";
-
     const input = "aa bb cc";
-    const splatInput = try splitInput(allocator, input);
-    var streamStep: streamstep.StreamStep = soutStream();
-    const pgm = try compile(allocator, src, &streamStep);
-    const ret = try execLine(std.testing.io, allocator, pgm, splatInput);
-    const expected = [_][]const u8{ "aa", "strings cc" };
-    try assertStrSlice(ret.items, expected[0..]);
+    const expectedOutput = [_][]const u8{ "aa", "strings cc" };
+    try quickTest(src, input, expectedOutput[0..]);
 }
 
 fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !void {

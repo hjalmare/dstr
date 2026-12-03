@@ -55,11 +55,6 @@ pub const StreamStep = union(StreamStepType) {
     }
 };
 
-const StreamStepFactoryResult = struct {
-    streamStep: StreamStep,
-    refMap: RefMap,
-};
-
 const StreamStepFactory = *const fn (Allocator, []AstNode, nextStep: *StreamStep) DestructError!*StreamStep;
 pub const StreamStepItem = struct {
     name: []const u8,
@@ -188,14 +183,6 @@ pub const LetStep = struct {
         if ((argList.len != 1) or (argList[0] != AstNodeType.scopeDefs)) {
             std.debug.print("Let step requires one scope definition param\n", .{});
             return DestructError.unexpected_char;
-        }
-
-        var acc = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
-        var views = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
-
-        for (argList[0].scopeDefs, 0..) |_, i| {
-            acc[i] = try programAllocator.alloc(u8, 1024);
-            views[i] = acc[i][0..0];
         }
 
         const ret = try programAllocator.create(StreamStep);

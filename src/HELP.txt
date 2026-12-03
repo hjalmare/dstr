@@ -1,17 +1,18 @@
 Usage: dstr "destructoring output" [executable]
-Reads lines from sytem in and break out substrings.
+Reads lines from system in and break out substrings.
 Example 1: dstr "[a _ c] c a.upper()"
 Example 2: dstr "'foo {_} bar {a}' a.first(2)"
 
 Built in functions:
 first(val num)
-rpad(val ptrn?)
-lpad(val ptrn?)
+rpad(val num ptrn?)
+lpad(val num ptrn?)
 upper(val)
 lower(val)
 replace(val s r)
 trim(val ptrn?)
 length(val1)
+str(val...)
 
 eq(val1 val2)
 startsWith(val1 val2)
@@ -24,7 +25,9 @@ and(val1 val2...)
 or(val1 val2...)
 if(pred trueExp falseExp)
 cmd(command args...)
-pipe(val command args....)
+pipe(val command args...)
+max(val1 val2...)
+min(val1 val2...)
 
 Filters:
 

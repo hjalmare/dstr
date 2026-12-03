@@ -7,14 +7,12 @@ const DestructError = runtime.DestructError;
 const RefMap = runtime.RefMap;
 const resolvePrimitiveValue = runtime.resolvePrimitiveValue;
 const resolveCharsValue = runtime.resolveCharsValue;
-const AstFun = runtime.AstFun;
 const BuiltinFn = runtime.BuiltinFn;
 const PrimitiveValue = runtime.PrimitiveValue;
 const PrimitiveValueType = runtime.PrimitiveValueType;
 
 const debug = false;
 
-const BuiltinValidator = *const fn (AstFun, bool) DestructError!void;
 pub const Builtin = struct {
     name: []const u8,
     impl: BuiltinFn,
