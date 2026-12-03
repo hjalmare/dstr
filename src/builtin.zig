@@ -356,6 +356,7 @@ fn builtinCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []const
 
     if (!cp.term.success()) {
         std.debug.print("Command '{s}' failed\n", .{argbuff.items[0]});
+        std.debug.print("{s}", .{cp.stderr});
 
         return DestructError.invocation_error;
     }
@@ -453,6 +454,8 @@ fn builtinPipeCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []c
 
     if (!term.success()) {
         std.debug.print("Command '{s}' failed\n", .{argbuff.items[0]});
+        const err_out = multi_reader.toOwnedSlice(1) catch "";
+        std.debug.print("{s}", .{err_out});
 
         return DestructError.invocation_error;
     }

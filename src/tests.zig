@@ -686,6 +686,18 @@ test "function: cmd" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
+test "function: cmd failure" {
+    const src = "[a] cmd('ls' '/nonexistent_dir_xyz')";
+    const input = "x";
+    try failTest(src, input, DestructError.invocation_error);
+}
+
+test "function: pipe failure" {
+    const src = "[a] a.pipe('false')";
+    const input = "x";
+    try failTest(src, input, DestructError.invocation_error);
+}
+
 test "function: pipe large data" {
     const src = "[a] a.repeat(1000000).pipe('wc' '-c').trim()";
     const input = "x";
