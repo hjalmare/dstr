@@ -20,7 +20,7 @@ const VERSION = @embedFile("VERSION.txt");
 const HELP = @embedFile("HELP.txt");
 
 fn isWhitespace(c: u8) bool {
-    return (c == ' ') or (c == '\t');
+    return std.ascii.isWhitespace(c);
 }
 
 //Space Separated String
@@ -61,6 +61,7 @@ fn splitSegments(allocator: Allocator, segments: []const runtime.SegmentNode, in
     var start: usize = 0;
 
     var wasRef = false;
+    var lastRef: []const u8 = "";
 
     for (segments) |seg| {
         switch (seg) {
@@ -87,12 +88,13 @@ fn splitSegments(allocator: Allocator, segments: []const runtime.SegmentNode, in
                     std.debug.print("Ref: '{s}' \n", .{seg.ref});
                 }
                 wasRef = true;
+                lastRef = seg.ref;
             },
         }
     }
 
     const inSlice = input[start..];
-    if (wasRef and !std.mem.eql(u8, "_", inSlice)) {
+    if (wasRef and !std.mem.eql(u8, "_", lastRef)) {
         try ret.append(allocator, inSlice);
         if (debug) {
             std.debug.print("Trailing ref Ref: {any} {s}\n", .{ start, inSlice });
@@ -135,12 +137,13 @@ fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]
         std.process.exit(1);
     };
 
-    while (stdin.takeDelimiter('\n')) |maybe_in| {
+    while (true) {
+        const maybe_in = stdin.takeDelimiter('\n') catch |err| return err;
         const in = maybe_in orelse break;
         //TODO: Get rid of repetative code here
         const splatInput = switch (pgm.input) {
             .positional => splitInput(lineAllocator, in),
-            .segments => splitSegments(programAllocator, pgm.input.segments, in),
+            .segments => splitSegments(lineAllocator, pgm.input.segments, in),
         } catch |err| {
             if (err == DestructError.missing_input) {
                 if (debug) {
@@ -173,7 +176,7 @@ fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]
             break;
         }
         // input = try stdin.takeDelimiterExclusive('\n');
-    } else |_| {}
+    }
 
     try pgm.stream.reset(io, lineAllocator);
 }
@@ -470,6 +473,13 @@ test "Function first" {
     const src = "[ one two ] one.first(2) two";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{ "aa", "bb" };
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "Function first larger than input" {
+    const src = "[ one two ] one.first(100) two";
+    const input = "aaaa bb";
+    const expectedOutput = [_][]const u8{ "aaaa", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 

@@ -266,7 +266,7 @@ pub const SortStep = struct {
         }
 
         const ss = SortStorage{
-            .refMap = refMap,
+            .refMap = try self.programAllocator.dupe(RefMap, refMap),
             .line = lineBuff,
         };
 
@@ -312,6 +312,12 @@ pub const ReduceStep = struct {
             return DestructError.unexpected_char;
         }
         //TODO: validate that the root of each scopedef is max, min etc
+        for (argList[0].scopeDefs) |sd| {
+            if (sd.node != AstNodeType.fun) {
+                std.debug.print("Reduce step requires function expressions\n", .{});
+                return DestructError.unexpected_char;
+            }
+        }
 
         var acc = try programAllocator.alloc([]u8, argList[0].scopeDefs.len);
         var views = try programAllocator.alloc([]const u8, argList[0].scopeDefs.len);
@@ -347,7 +353,10 @@ pub const ReduceStep = struct {
             } else {
                 p = try resolveCharsValue(io, line_allocator, refMap, line, pred.node);
             }
-            //TODO: chek p length and grow accumulator if needed
+            //Grow the accumulator if the new value does not fit
+            if (p.len > self.accummulators[i].len) {
+                self.accummulators[i] = try self.programAllocator.alloc(u8, p.len);
+            }
             std.mem.copyForwards(u8, self.accummulators[i], p);
             self.views[i] = self.accummulators[i][0..p.len];
         }

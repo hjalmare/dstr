@@ -96,7 +96,7 @@ fn builtinFirst(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: 
     const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(io, allocator, refMap, line, args[1])).toInt()));
 
     var refStr = try resolveCharsValue(io, allocator, refMap, line, arg1);
-    const result = refStr[0..(asInt)];
+    const result = refStr[0..@min(asInt, refStr.len)];
     return PrimitiveValue{ .chars = result };
 }
 
@@ -116,6 +116,7 @@ fn builtinReplace(io: std.Io, allocator: Allocator, refMap: []const RefMap, line
         const needle = try resolveCharsValue(io, allocator, refMap, line, args[start]);
         const replacement = try resolveCharsValue(io, allocator, refMap, line, args[start + 1]);
 
+        if (needle.len == 0) continue;
         ret = try std.mem.replaceOwned(u8, allocator, ret, needle, replacement);
     }
 
@@ -132,7 +133,7 @@ fn builtinTrim(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [
     }
 
     const v = try resolveCharsValue(io, allocator, refMap, line, args[0]);
-    const trimChars = if (args.len == 2) try resolveCharsValue(io, allocator, refMap, line, args[1]) else " \t\n";
+    const trimChars = if (args.len == 2) try resolveCharsValue(io, allocator, refMap, line, args[1]) else " \t\r\n";
 
     const trimmed = std.mem.trim(u8, v, trimChars);
 
@@ -155,8 +156,11 @@ fn builtinRPad(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [
     if (refStr.len >= asInt) {
         return PrimitiveValue{ .chars = refStr };
     }
-    var result = try allocator.alloc(u8, asInt);
     const filler = if (args.len == 3) try resolveCharsValue(io, allocator, refMap, line, args[2]) else " ";
+    if (filler.len == 0) {
+        return PrimitiveValue{ .chars = refStr };
+    }
+    var result = try allocator.alloc(u8, asInt);
 
     for (0..asInt) |i| {
         if (i < refStr.len) {
@@ -181,14 +185,17 @@ fn builtinLPad(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [
     const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(io, allocator, refMap, line, args[1])).toInt()));
 
     const refStr = try resolveCharsValue(io, allocator, refMap, line, arg1);
-    var result = try allocator.alloc(u8, asInt);
 
     if (refStr.len >= asInt) {
         return PrimitiveValue{ .chars = refStr };
     }
 
     const filler = if (args.len == 3) try resolveCharsValue(io, allocator, refMap, line, args[2]) else " ";
+    if (filler.len == 0) {
+        return PrimitiveValue{ .chars = refStr };
+    }
 
+    var result = try allocator.alloc(u8, asInt);
     const refOffset = asInt - refStr.len;
 
     for (0..asInt) |i| {
