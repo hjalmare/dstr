@@ -7,7 +7,7 @@ pub fn build(b: *std.Build) void {
     const main_tests = b.addTest(.{
         .name = "Test",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
+            .root_source_file = b.path("src/tests.zig"),
             .target = target,
         }),
     });
