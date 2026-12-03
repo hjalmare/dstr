@@ -647,6 +647,20 @@ test "function: readFile too long" {
     try failTest(src, input, DestructError.file_too_long);
 }
 
+test "function: cmd" {
+    const src = "[a] cmd('echo' a)";
+    const input = "hi";
+    const expectedOutput = [_][]const u8{"hi"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: pipe large data" {
+    const src = "[a] a.repeat(1000000).pipe('wc' '-c').trim()";
+    const input = "x";
+    const expectedOutput = [_][]const u8{"1000000"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
 // ============================================================================
 // Streams
 // ============================================================================

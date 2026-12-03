@@ -370,6 +370,20 @@ fn builtinCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []const
     return PrimitiveValue{ .chars = outStr };
 }
 
+const PipeWriter = struct {
+    file: std.Io.File,
+    io: std.Io,
+    data: []const u8,
+    err: ?anyerror = null,
+
+    fn run(self: *PipeWriter) void {
+        self.file.writeStreamingAll(self.io, self.data) catch |err| {
+            self.err = err;
+        };
+        self.file.close(self.io);
+    }
+};
+
 fn builtinPipeCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     if (args.len <= 1) {
         std.debug.print(
@@ -399,11 +413,16 @@ fn builtinPipeCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []c
     };
     defer child.kill(ctx.io);
 
-    child.stdin.?.writeStreamingAll(ctx.io, data) catch {
+    const stdin_file = child.stdin.?;
+    child.stdin = null;
+
+    var pipe_writer = PipeWriter{ .file = stdin_file, .io = ctx.io, .data = data };
+    const writer_thread = std.Thread.spawn(.{}, PipeWriter.run, .{&pipe_writer}) catch {
+        stdin_file.close(ctx.io);
         return DestructError.invocation_error;
     };
-    child.stdin.?.close(ctx.io);
-    child.stdin = null;
+    var writer_joined = false;
+    defer if (!writer_joined) writer_thread.join();
 
     var multi_reader_buffer: std.Io.File.MultiReader.Buffer(2) = undefined;
     var multi_reader: std.Io.File.MultiReader = undefined;
@@ -417,6 +436,14 @@ fn builtinPipeCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []c
     multi_reader.checkAnyError() catch {
         return DestructError.invocation_error;
     };
+
+    writer_thread.join();
+    writer_joined = true;
+    if (pipe_writer.err) |err| {
+        if (err != error.BrokenPipe) {
+            return DestructError.invocation_error;
+        }
+    }
 
     const term = child.wait(ctx.io) catch {
         std.debug.print("Failed to execute '{s}'\n", .{argbuff.items[0]});
