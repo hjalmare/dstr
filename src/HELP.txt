@@ -36,5 +36,11 @@ sum(val...)
 Filters:
 
 first(num)
+tail(num)
 skip(num)
 filter(predicate)
+uniq(key?)
+takeWhile(predicate)
+dropWhile(predicate)
+number()
+join(separator)

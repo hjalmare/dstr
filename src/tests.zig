@@ -45,6 +45,28 @@ fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const
     try std.testing.expectEqualDeep(expected, ret);
 }
 
+fn quickMultiTestAll(src: []const u8, inputs: []const []const u8, expected: []const []const []const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var colStep = collectStream(allocator);
+    const pgm = try compile(allocator, src, &colStep);
+    for (inputs) |input| {
+        const splatInput = switch (pgm.input) {
+            .positional => try splitInput(allocator, input),
+            .segments => try splitSegments(allocator, pgm.input.segments, input),
+        };
+        _ = try pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput);
+    }
+    try pgm.stream.reset(std.testing.io, allocator);
+
+    try std.testing.expectEqual(expected.len, colStep.collect.items.items.len);
+    for (expected, colStep.collect.items.items) |exp, line| {
+        try std.testing.expectEqualDeep(exp, line);
+    }
+}
+
 fn failTest(src: []const u8, input: []const u8, expected_error: DestructError) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -583,6 +605,154 @@ test "stream: sort after let" {
     const inputs = [_][]const u8{ "b", "a" };
     const expectedOutput = [_][]const u8{"A"};
     try quickMultiTest(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: tail" {
+    const src = "[a].tail(2) a";
+    const inputs = [_][]const u8{ "a", "b", "c", "d" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"c"},
+        &[_][]const u8{"d"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: tail more than input" {
+    const src = "[a].tail(10) a";
+    const inputs = [_][]const u8{ "a", "b" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"a"},
+        &[_][]const u8{"b"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: tail zero" {
+    const src = "[a].tail(0) a";
+    const inputs = [_][]const u8{ "a", "b" };
+    const expectedOutput = [_][]const []const u8{};
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: uniq adjacent" {
+    const src = "[a].uniq() a";
+    const inputs = [_][]const u8{ "a", "a", "b", "b", "a" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"a"},
+        &[_][]const u8{"b"},
+        &[_][]const u8{"a"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: uniq key" {
+    const src = "[a b].uniq(a) b";
+    const inputs = [_][]const u8{ "x 1", "x 2", "y 3", "y 4" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"1"},
+        &[_][]const u8{"3"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: uniq empty input" {
+    const src = "[a].uniq() a";
+    const inputs = [_][]const u8{};
+    const expectedOutput = [_][]const []const u8{};
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: takeWhile" {
+    const src = "[a].takeWhile(a.lt('c')) a";
+    const inputs = [_][]const u8{ "a", "b", "c", "d" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"a"},
+        &[_][]const u8{"b"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: takeWhile always true" {
+    const src = "[a].takeWhile(a.lt('z')) a";
+    const inputs = [_][]const u8{ "a", "b" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"a"},
+        &[_][]const u8{"b"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: dropWhile" {
+    const src = "[a].dropWhile(a.lt('c')) a";
+    const inputs = [_][]const u8{ "a", "b", "c", "d" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"c"},
+        &[_][]const u8{"d"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: dropWhile always false" {
+    const src = "[a].dropWhile(a.lt('a')) a";
+    const inputs = [_][]const u8{ "a", "b" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"a"},
+        &[_][]const u8{"b"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: number" {
+    const src = "[a].number() number a";
+    const inputs = [_][]const u8{ "x", "y" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{ "1", "x" },
+        &[_][]const u8{ "2", "y" },
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: number with fields" {
+    const src = "[a b].number() number a b";
+    const inputs = [_][]const u8{"x y"};
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{ "1", "x", "y" },
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: join" {
+    const src = "[a].join(',') joined";
+    const inputs = [_][]const u8{ "1", "2", "3" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"1,2,3"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: join empty input" {
+    const src = "[a].join(',') joined";
+    const inputs = [_][]const u8{};
+    const expectedOutput = [_][]const []const u8{};
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: join single line" {
+    const src = "[a].join(',') joined";
+    const inputs = [_][]const u8{"x"};
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"x"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: join multiple fields" {
+    const src = "[a b].join('-') joined";
+    const inputs = [_][]const u8{ "1 2", "3 4" };
+    const expectedOutput = [_][]const []const u8{
+        &[_][]const u8{"1-2-3-4"},
+    };
+    try quickMultiTestAll(src, inputs[0..], expectedOutput[0..]);
 }
 
 // ============================================================================

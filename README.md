@@ -147,8 +147,14 @@ These are the currently implemented filter functions.
 | Filter         | Description                                 |
 |----------------|---------------------------------------------|
 | `first(num)`   | Process only the first `num` items of input |
+| `tail(num)`    | Process only the last `num` items of input  |
 | `skip(num)`    | Skip the first `num` items of input         |
 | `filter(pred)` | Only process input that matches pred        |
+| `uniq(key?)`   | Drop adjacent duplicate items               |
+| `takeWhile(pred)` | Process while `pred` is true             |
+| `dropWhile(pred)` | Skip while `pred` is true                |
+| `number()`     | Prepend a 1-based line number named `number` |
+| `join(sep)`    | Join all input fields into one field named `joined` |
 
 
 ## A contrived example
