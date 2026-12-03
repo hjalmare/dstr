@@ -18,6 +18,42 @@ pub const DestructError = error{
     Overflow,
     undefined,
     StreamClosed,
+    file_not_found,
+    file_too_long,
+};
+
+pub const FileCache = struct {
+    map: std.StringHashMap([]const u8),
+    allocator: Allocator,
+
+    pub fn init(allocator: Allocator) FileCache {
+        return .{ .map = std.StringHashMap([]const u8).init(allocator), .allocator = allocator };
+    }
+
+    pub fn deinit(self: *FileCache) void {
+        var keys = self.map.keyIterator();
+        while (keys.next()) |key| self.allocator.free(key.*);
+        var values = self.map.valueIterator();
+        while (values.next()) |value| self.allocator.free(value.*);
+        self.map.deinit();
+    }
+
+    pub fn get(self: *FileCache, path: []const u8) ?[]const u8 {
+        return self.map.get(path);
+    }
+
+    pub fn put(self: *FileCache, path: []const u8, data: []u8) !void {
+        const key = try self.allocator.dupe(u8, path);
+        errdefer self.allocator.free(key);
+        errdefer self.allocator.free(data);
+        try self.map.put(key, data);
+    }
+};
+
+pub const Context = struct {
+    io: std.Io,
+    environ_map: *const std.process.Environ.Map,
+    file_cache: *FileCache,
 };
 
 pub const PrimitiveValueType = enum { chars, int, bool };
@@ -69,7 +105,7 @@ pub const AstNode = union(AstNodeType) {
     }
 };
 
-pub const BuiltinFn = *const fn (std.Io, Allocator, []const RefMap, [][]const u8, []const AstNode) DestructError!PrimitiveValue;
+pub const BuiltinFn = *const fn (*const Context, Allocator, []const RefMap, [][]const u8, []const AstNode) DestructError!PrimitiveValue;
 
 pub const ScopeDef = struct {
     sym: []const u8,
@@ -112,16 +148,16 @@ pub const RefMap = struct {
 // Executor enginge, recursively resolve values
 // ====================================================================================
 
-pub fn resolveCharsValue(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) ![]const u8 {
-    var ret = try resolvePrimitiveValue(io, allocator, refMap, line, node);
+pub fn resolveCharsValue(ctx: *const Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) ![]const u8 {
+    var ret = try resolvePrimitiveValue(ctx, allocator, refMap, line, node);
     return ret.toChars(allocator);
 }
 
-pub fn resolvePrimitiveValue(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) !PrimitiveValue {
+pub fn resolvePrimitiveValue(ctx: *const Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) !PrimitiveValue {
     return switch (node) {
         .chars => PrimitiveValue{ .chars = node.chars },
         .ref => PrimitiveValue{ .chars = try resolveRef(refMap, line, node.ref) },
-        .fun => node.fun.impl(io, allocator, refMap, line, node.fun.args),
+        .fun => node.fun.impl(ctx, allocator, refMap, line, node.fun.args),
         .int => PrimitiveValue{ .int = node.int },
         .scopeDefs => DestructError.unknown_function,
     };

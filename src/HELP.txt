@@ -16,6 +16,8 @@ repeat(val n)
 trim(val ptrn?)
 length(val1)
 str(val...)
+env(name default?)
+readFile(path)  (cached, 64 MiB limit)
 
 eq(val1 val2)
 startsWith(val1 val2)

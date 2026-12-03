@@ -97,7 +97,7 @@ pub fn splitSegments(allocator: Allocator, segments: []const runtime.SegmentNode
     return ret.items;
 }
 
-fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !void {
+fn runProgram(ctx: *const runtime.Context, programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !void {
 
     //Allocator used for each line of input
     var lineArena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -106,7 +106,7 @@ fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]
 
     //Read system in
     var stdin_buffer: [4 * 1024 * 1024]u8 = undefined;
-    var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buffer);
+    var stdin_reader = std.Io.File.stdin().reader(ctx.io, &stdin_buffer);
     var stdin = &stdin_reader.interface;
 
     const stdout = std.Io.File.stdout();
@@ -140,7 +140,7 @@ fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]
             }
         };
 
-        const cont = pgm.stream.accept(io, lineAllocator, pgm.refMap, splatInput) catch |err| {
+        const cont = pgm.stream.accept(ctx, lineAllocator, pgm.refMap, splatInput) catch |err| {
             if (err == DestructError.missing_input) {
                 if (debug) {
                     std.debug.print("Missing input!\n", .{});
@@ -161,7 +161,7 @@ fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]
         // input = try stdin.takeDelimiterExclusive('\n');
     }
 
-    try pgm.stream.reset(io, lineAllocator);
+    try pgm.stream.reset(ctx, lineAllocator);
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -185,5 +185,9 @@ pub fn main(init: std.process.Init) !void {
     const src = args[1];
     const exe = if (args.len == 3) args[2] else null;
 
-    try runProgram(io, allocator, src, exe);
+    var file_cache = runtime.FileCache.init(allocator);
+    defer file_cache.deinit();
+    const ctx = runtime.Context{ .io = io, .environ_map = init.environ_map, .file_cache = &file_cache };
+
+    try runProgram(&ctx, allocator, src, exe);
 }

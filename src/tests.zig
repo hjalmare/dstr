@@ -6,6 +6,7 @@ const main = @import("main.zig");
 const parser = @import("parser.zig");
 const runtime = @import("runtime.zig");
 const streamstep = @import("streamstep.zig");
+const builtin = @import("builtin.zig");
 
 const compile = parser.compile;
 const DestructError = runtime.DestructError;
@@ -20,9 +21,41 @@ fn collectStream(allocator: Allocator) streamstep.StreamStep {
     return .{ .collect = .{ .allocator = allocator, .items = std.ArrayList([][]const u8).empty } };
 }
 
+fn runCollect(ctx: *const runtime.Context, allocator: Allocator, src: []const u8, inputs: []const []const u8) ![]const []const []const u8 {
+    var colStep = collectStream(allocator);
+    const pgm = try compile(allocator, src, &colStep);
+    for (inputs) |input| {
+        const splatInput = switch (pgm.input) {
+            .positional => try splitInput(allocator, input),
+            .segments => try splitSegments(allocator, pgm.input.segments, input),
+        };
+        _ = try pgm.stream.accept(ctx, allocator, pgm.refMap, splatInput);
+    }
+    try pgm.stream.reset(ctx, allocator);
+    return colStep.collect.items.items;
+}
+
 fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !void {
     const inputs = [_][]const u8{input};
     try quickMultiTest(src, inputs[0..], expected);
+}
+
+fn quickTestEnv(src: []const u8, input: []const u8, expected: []const []const u8, name: []const u8, value: []const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var environ_map: std.process.Environ.Map = .init(allocator);
+    defer environ_map.deinit();
+    try environ_map.put(name, value);
+
+    var file_cache = runtime.FileCache.init(allocator);
+    defer file_cache.deinit();
+    const ctx = runtime.Context{ .io = std.testing.io, .environ_map = &environ_map, .file_cache = &file_cache };
+
+    const inputs = [_][]const u8{input};
+    const lines = try runCollect(&ctx, allocator, src, inputs[0..]);
+    try std.testing.expectEqualDeep(expected, lines[0]);
 }
 
 fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const []const u8) !void {
@@ -30,19 +63,14 @@ fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    var colStep = collectStream(allocator);
+    var environ_map: std.process.Environ.Map = .init(allocator);
+    defer environ_map.deinit();
+    var file_cache = runtime.FileCache.init(allocator);
+    defer file_cache.deinit();
+    const ctx = runtime.Context{ .io = std.testing.io, .environ_map = &environ_map, .file_cache = &file_cache };
 
-    const pgm = try compile(allocator, src, &colStep);
-    for (inputs) |input| {
-        const splatInput = switch (pgm.input) {
-            .positional => try splitInput(allocator, input),
-            .segments => try splitSegments(allocator, pgm.input.segments, input),
-        };
-        _ = try pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput);
-    }
-    try pgm.stream.reset(std.testing.io, allocator);
-    const ret = colStep.collect.items.items[0];
-    try std.testing.expectEqualDeep(expected, ret);
+    const lines = try runCollect(&ctx, allocator, src, inputs);
+    try std.testing.expectEqualDeep(expected, lines[0]);
 }
 
 fn quickMultiTestAll(src: []const u8, inputs: []const []const u8, expected: []const []const []const u8) !void {
@@ -50,19 +78,15 @@ fn quickMultiTestAll(src: []const u8, inputs: []const []const u8, expected: []co
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    var colStep = collectStream(allocator);
-    const pgm = try compile(allocator, src, &colStep);
-    for (inputs) |input| {
-        const splatInput = switch (pgm.input) {
-            .positional => try splitInput(allocator, input),
-            .segments => try splitSegments(allocator, pgm.input.segments, input),
-        };
-        _ = try pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput);
-    }
-    try pgm.stream.reset(std.testing.io, allocator);
+    var environ_map: std.process.Environ.Map = .init(allocator);
+    defer environ_map.deinit();
+    var file_cache = runtime.FileCache.init(allocator);
+    defer file_cache.deinit();
+    const ctx = runtime.Context{ .io = std.testing.io, .environ_map = &environ_map, .file_cache = &file_cache };
 
-    try std.testing.expectEqual(expected.len, colStep.collect.items.items.len);
-    for (expected, colStep.collect.items.items) |exp, line| {
+    const lines = try runCollect(&ctx, allocator, src, inputs);
+    try std.testing.expectEqual(expected.len, lines.len);
+    for (expected, lines) |exp, line| {
         try std.testing.expectEqualDeep(exp, line);
     }
 }
@@ -72,18 +96,17 @@ fn failTest(src: []const u8, input: []const u8, expected_error: DestructError) !
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    var colStep = collectStream(allocator);
-    const pgm = compile(allocator, src, &colStep) catch |err| {
-        try std.testing.expectEqual(expected_error, err);
-        return;
-    };
-    const splatInput = try splitInput(allocator, input);
+    var environ_map: std.process.Environ.Map = .init(allocator);
+    defer environ_map.deinit();
+    var file_cache = runtime.FileCache.init(allocator);
+    defer file_cache.deinit();
+    const ctx = runtime.Context{ .io = std.testing.io, .environ_map = &environ_map, .file_cache = &file_cache };
 
-    _ = pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput) catch |err| {
+    const inputs = [_][]const u8{input};
+    _ = runCollect(&ctx, allocator, src, inputs[0..]) catch |err| {
         try std.testing.expectEqual(expected_error, err);
         return;
     };
-    try pgm.stream.reset(std.testing.io, allocator);
 
     return error.NotSame; //TODO: Change this error
 }
@@ -544,6 +567,66 @@ test "function: repeat empty value" {
     const input = "";
     const expectedOutput = [_][]const u8{""};
     try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: env present" {
+    const src = "[a] env('DSTR_TEST_VAR')";
+    const input = "x";
+    const expectedOutput = [_][]const u8{"value"};
+    try quickTestEnv(src, input, expectedOutput[0..], "DSTR_TEST_VAR", "value");
+}
+
+test "function: env missing with default" {
+    const src = "[a] env('DSTR_TEST_MISSING' 'fallback')";
+    const input = "x";
+    const expectedOutput = [_][]const u8{"fallback"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: env missing without default" {
+    const src = "[a] env('DSTR_TEST_MISSING')";
+    const input = "x";
+    const expectedOutput = [_][]const u8{""};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: readFile" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "file.txt", .data = "hello" });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, "file.txt", allocator);
+    const src = try std.fmt.allocPrint(allocator, "[a] readFile('{s}')", .{path});
+    const input = "x";
+    const expectedOutput = [_][]const u8{"hello"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: readFile missing" {
+    const src = "[a] readFile('/definitely/not/here')";
+    const input = "x";
+    try failTest(src, input, DestructError.file_not_found);
+}
+
+test "function: readFile too long" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const big = try allocator.alloc(u8, builtin.max_file_size + 1);
+    @memset(big, 'a');
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "big.txt", .data = big });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, "big.txt", allocator);
+    const src = try std.fmt.allocPrint(allocator, "[a] readFile('{s}')", .{path});
+    const input = "x";
+    try failTest(src, input, DestructError.file_too_long);
 }
 
 // ============================================================================

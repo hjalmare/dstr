@@ -30,45 +30,45 @@ pub const StreamStep = union(StreamStepType) {
     number: NumberStep,
     join: JoinStep,
 
-    pub fn accept(self: *StreamStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *StreamStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         return switch (self.*) {
-            .collect => try self.collect.accept(io, line),
-            .systemOut => try self.systemOut.accept(io, line),
-            .exec => try self.exec.accept(io, line),
-            .filter => try self.filter.accept(io, line_allocator, refMap, line),
-            .eval => try self.eval.accept(io, line_allocator, refMap, line),
-            .skip => try self.skip.accept(io, line_allocator, refMap, line),
-            .first => try self.first.accept(io, line_allocator, refMap, line),
-            .let => try self.let.accept(io, line_allocator, refMap, line),
-            .sort => try self.sort.accept(io, line_allocator, refMap, line),
-            .reduce => try self.reduce.accept(io, line_allocator, refMap, line),
-            .tail => try self.tail.accept(io, line_allocator, refMap, line),
-            .uniq => try self.uniq.accept(io, line_allocator, refMap, line),
-            .takeWhile => try self.takeWhile.accept(io, line_allocator, refMap, line),
-            .dropWhile => try self.dropWhile.accept(io, line_allocator, refMap, line),
-            .number => try self.number.accept(io, line_allocator, refMap, line),
-            .join => try self.join.accept(io, line_allocator, refMap, line),
+            .collect => try self.collect.accept(ctx, line),
+            .systemOut => try self.systemOut.accept(ctx, line),
+            .exec => try self.exec.accept(ctx, line),
+            .filter => try self.filter.accept(ctx, line_allocator, refMap, line),
+            .eval => try self.eval.accept(ctx, line_allocator, refMap, line),
+            .skip => try self.skip.accept(ctx, line_allocator, refMap, line),
+            .first => try self.first.accept(ctx, line_allocator, refMap, line),
+            .let => try self.let.accept(ctx, line_allocator, refMap, line),
+            .sort => try self.sort.accept(ctx, line_allocator, refMap, line),
+            .reduce => try self.reduce.accept(ctx, line_allocator, refMap, line),
+            .tail => try self.tail.accept(ctx, line_allocator, refMap, line),
+            .uniq => try self.uniq.accept(ctx, line_allocator, refMap, line),
+            .takeWhile => try self.takeWhile.accept(ctx, line_allocator, refMap, line),
+            .dropWhile => try self.dropWhile.accept(ctx, line_allocator, refMap, line),
+            .number => try self.number.accept(ctx, line_allocator, refMap, line),
+            .join => try self.join.accept(ctx, line_allocator, refMap, line),
         };
     }
 
-    pub fn reset(self: *StreamStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *StreamStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         return switch (self.*) {
-            .collect => try self.collect.reset(io),
-            .systemOut => try self.systemOut.reset(io),
-            .exec => try self.exec.reset(io),
-            .filter => try self.filter.reset(io, line_allocator),
-            .eval => try self.eval.reset(io, line_allocator),
-            .skip => try self.skip.reset(io, line_allocator),
-            .first => try self.first.reset(io, line_allocator),
-            .let => try self.let.reset(io, line_allocator),
-            .sort => try self.sort.reset(io, line_allocator),
-            .reduce => try self.reduce.reset(io, line_allocator),
-            .tail => try self.tail.reset(io, line_allocator),
-            .uniq => try self.uniq.reset(io, line_allocator),
-            .takeWhile => try self.takeWhile.reset(io, line_allocator),
-            .dropWhile => try self.dropWhile.reset(io, line_allocator),
-            .number => try self.number.reset(io, line_allocator),
-            .join => try self.join.reset(io, line_allocator),
+            .collect => try self.collect.reset(ctx),
+            .systemOut => try self.systemOut.reset(ctx),
+            .exec => try self.exec.reset(ctx),
+            .filter => try self.filter.reset(ctx, line_allocator),
+            .eval => try self.eval.reset(ctx, line_allocator),
+            .skip => try self.skip.reset(ctx, line_allocator),
+            .first => try self.first.reset(ctx, line_allocator),
+            .let => try self.let.reset(ctx, line_allocator),
+            .sort => try self.sort.reset(ctx, line_allocator),
+            .reduce => try self.reduce.reset(ctx, line_allocator),
+            .tail => try self.tail.reset(ctx, line_allocator),
+            .uniq => try self.uniq.reset(ctx, line_allocator),
+            .takeWhile => try self.takeWhile.reset(ctx, line_allocator),
+            .dropWhile => try self.dropWhile.reset(ctx, line_allocator),
+            .number => try self.number.reset(ctx, line_allocator),
+            .join => try self.join.reset(ctx, line_allocator),
         };
     }
 };
@@ -162,20 +162,20 @@ pub const FilterStep = struct {
         return ret;
     }
 
-    pub fn accept(self: FilterStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: FilterStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         for (self.predicates) |pred| {
-            const p = (try resolvePrimitiveValue(io, line_allocator, refMap, line, pred)).toBool();
+            const p = (try resolvePrimitiveValue(ctx, line_allocator, refMap, line, pred)).toBool();
 
             if (!p) {
                 return true;
             }
         }
 
-        return try self.next.accept(io, line_allocator, refMap, line);
+        return try self.next.accept(ctx, line_allocator, refMap, line);
     }
 
-    pub fn reset(self: *FilterStep, io: std.Io, line_allocator: Allocator) DestructError!void {
-        try self.next.reset(io, line_allocator);
+    pub fn reset(self: *FilterStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -196,16 +196,16 @@ pub const SkipStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *SkipStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *SkipStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         if (self.skipCount > 0) {
             self.skipCount -= 1;
             return true;
         } else {
-            return try self.next.accept(io, line_allocator, refMap, line);
+            return try self.next.accept(ctx, line_allocator, refMap, line);
         }
     }
-    pub fn reset(self: *SkipStep, io: std.Io, line_allocator: Allocator) DestructError!void {
-        try self.next.reset(io, line_allocator);
+    pub fn reset(self: *SkipStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -228,17 +228,17 @@ pub const FirstStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *FirstStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *FirstStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         if (self.count > 0) {
             self.count -= 1;
-            return try self.next.accept(io, line_allocator, refMap, line);
+            return try self.next.accept(ctx, line_allocator, refMap, line);
         } else {
             return false;
         }
     }
 
-    pub fn reset(self: *FirstStep, io: std.Io, line_allocator: Allocator) DestructError!void {
-        try self.next.reset(io, line_allocator);
+    pub fn reset(self: *FirstStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -260,20 +260,20 @@ pub const LetStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *LetStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *LetStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         var outrefs = try line_allocator.alloc(RefMap, self.scopeDefs.len);
         var outLine = try line_allocator.alloc([]const u8, self.scopeDefs.len);
         for (self.scopeDefs, 0..) |sd, i| {
             outrefs[i] = RefMap{ .name = sd.sym, .offset = @intCast(i) };
-            const p = try resolveCharsValue(io, line_allocator, refMap, line, sd.node);
+            const p = try resolveCharsValue(ctx, line_allocator, refMap, line, sd.node);
             outLine[i] = p;
         }
 
-        return self.next.accept(io, line_allocator, outrefs, outLine);
+        return self.next.accept(ctx, line_allocator, outrefs, outLine);
     }
 
-    pub fn reset(self: *LetStep, io: std.Io, line_allocator: Allocator) DestructError!void {
-        try self.next.reset(io, line_allocator);
+    pub fn reset(self: *LetStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -304,7 +304,7 @@ pub const SortStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *SortStep, _: std.Io, _: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *SortStep, _: *const runtime.Context, _: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         const ss = try copyBufferedLine(self.programAllocator, refMap, line);
         try self.bufferedInput.append(self.programAllocator, ss);
         return true;
@@ -314,10 +314,10 @@ pub const SortStep = struct {
         return std.mem.lessThan(u8, a.value, b.value);
     }
 
-    pub fn reset(self: *SortStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *SortStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         var sortRefs = try line_allocator.alloc(SortRef, self.bufferedInput.items.len);
         for (self.bufferedInput.items, 0..) |b, i| {
-            const sortVal = try resolveCharsValue(io, line_allocator, b.refMap, b.line, self.sortBy);
+            const sortVal = try resolveCharsValue(ctx, line_allocator, b.refMap, b.line, self.sortBy);
             sortRefs[i] = SortRef{
                 .value = sortVal,
                 .index = i,
@@ -326,11 +326,11 @@ pub const SortStep = struct {
         std.sort.block(SortRef, sortRefs, {}, sortFun);
         for (sortRefs) |s| {
             const i = self.bufferedInput.items[s.index];
-            if (!try self.next.accept(io, line_allocator, i.refMap, i.line)) {
+            if (!try self.next.accept(ctx, line_allocator, i.refMap, i.line)) {
                 break;
             }
         }
-        try self.next.reset(io, line_allocator);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -360,7 +360,7 @@ pub const TailStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *TailStep, _: std.Io, _: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *TailStep, _: *const runtime.Context, _: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         const n = self.bufferedInput.len;
         if (n == 0) return true;
         self.bufferedInput[self.writeIndex] = try copyBufferedLine(self.programAllocator, refMap, line);
@@ -369,17 +369,17 @@ pub const TailStep = struct {
         return true;
     }
 
-    pub fn reset(self: *TailStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *TailStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         const n = self.bufferedInput.len;
         if (n > 0) {
             const start = (self.writeIndex + n - self.count) % n;
             var i: usize = 0;
             while (i < self.count) : (i += 1) {
                 const entry = self.bufferedInput[(start + i) % n];
-                if (!try self.next.accept(io, line_allocator, entry.refMap, entry.line)) break;
+                if (!try self.next.accept(ctx, line_allocator, entry.refMap, entry.line)) break;
             }
         }
-        try self.next.reset(io, line_allocator);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -406,9 +406,9 @@ pub const UniqStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *UniqStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *UniqStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         const key = if (self.key) |k|
-            try resolveCharsValue(io, line_allocator, refMap, line, k)
+            try resolveCharsValue(ctx, line_allocator, refMap, line, k)
         else
             try joinLine(line_allocator, line);
 
@@ -421,13 +421,13 @@ pub const UniqStep = struct {
         @memcpy(self.previous[0..key.len], key);
         self.previous_len = key.len;
         self.has_previous = true;
-        return self.next.accept(io, line_allocator, refMap, line);
+        return self.next.accept(ctx, line_allocator, refMap, line);
     }
 
-    pub fn reset(self: *UniqStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *UniqStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         self.previous_len = 0;
         self.has_previous = false;
-        try self.next.reset(io, line_allocator);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -446,19 +446,19 @@ pub const TakeWhileStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *TakeWhileStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *TakeWhileStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         if (self.done) return false;
-        const p = (try resolvePrimitiveValue(io, line_allocator, refMap, line, self.predicate)).toBool();
+        const p = (try resolvePrimitiveValue(ctx, line_allocator, refMap, line, self.predicate)).toBool();
         if (!p) {
             self.done = true;
             return false;
         }
-        return self.next.accept(io, line_allocator, refMap, line);
+        return self.next.accept(ctx, line_allocator, refMap, line);
     }
 
-    pub fn reset(self: *TakeWhileStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *TakeWhileStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         self.done = false;
-        try self.next.reset(io, line_allocator);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -477,18 +477,18 @@ pub const DropWhileStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *DropWhileStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *DropWhileStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         if (self.dropping) {
-            const p = (try resolvePrimitiveValue(io, line_allocator, refMap, line, self.predicate)).toBool();
+            const p = (try resolvePrimitiveValue(ctx, line_allocator, refMap, line, self.predicate)).toBool();
             if (p) return true;
             self.dropping = false;
         }
-        return self.next.accept(io, line_allocator, refMap, line);
+        return self.next.accept(ctx, line_allocator, refMap, line);
     }
 
-    pub fn reset(self: *DropWhileStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *DropWhileStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         self.dropping = true;
-        try self.next.reset(io, line_allocator);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -506,7 +506,7 @@ pub const NumberStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *NumberStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *NumberStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         var newLine = try line_allocator.alloc([]const u8, line.len + 1);
         newLine[0] = try std.fmt.allocPrint(line_allocator, "{d}", .{self.counter});
         @memcpy(newLine[1..], line);
@@ -518,12 +518,12 @@ pub const NumberStep = struct {
             newRefs[i + 1] = .{ .name = r.name, .offset = offset };
         }
         self.counter += 1;
-        return self.next.accept(io, line_allocator, newRefs, newLine);
+        return self.next.accept(ctx, line_allocator, newRefs, newLine);
     }
 
-    pub fn reset(self: *NumberStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *NumberStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         self.counter = 1;
-        try self.next.reset(io, line_allocator);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -552,15 +552,15 @@ pub const JoinStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *JoinStep, _: std.Io, _: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *JoinStep, _: *const runtime.Context, _: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         const entry = try copyBufferedLine(self.programAllocator, refMap, line);
         try self.bufferedInput.append(self.programAllocator, entry);
         return true;
     }
 
-    pub fn reset(self: *JoinStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *JoinStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         if (self.bufferedInput.items.len == 0) {
-            try self.next.reset(io, line_allocator);
+            try self.next.reset(ctx, line_allocator);
             return;
         }
 
@@ -593,8 +593,8 @@ pub const JoinStep = struct {
         refs[0] = .{ .name = "joined", .offset = 0 };
         var out = try line_allocator.alloc([]const u8, 1);
         out[0] = joined;
-        _ = try self.next.accept(io, line_allocator, refs, out);
-        try self.next.reset(io, line_allocator);
+        _ = try self.next.accept(ctx, line_allocator, refs, out);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -637,7 +637,7 @@ pub const ReduceStep = struct {
         return ret;
     }
 
-    pub fn accept(self: *ReduceStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: *ReduceStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         for (self.scopeDefs, 0..) |pred, i| {
             var p: []const u8 = undefined;
             if (self.views[i].len > 0) {
@@ -647,10 +647,10 @@ pub const ReduceStep = struct {
                     newArgs[ai] = a;
                 }
                 newArgs[newArgs.len - 1] = runtime.AstNode{ .chars = self.views[i] };
-                const res = try fun.impl(io, line_allocator, refMap, line, newArgs);
+                const res = try fun.impl(ctx, line_allocator, refMap, line, newArgs);
                 p = try res.toChars(line_allocator);
             } else {
-                p = try resolveCharsValue(io, line_allocator, refMap, line, pred.node);
+                p = try resolveCharsValue(ctx, line_allocator, refMap, line, pred.node);
             }
             //Grow the accumulator if the new value does not fit
             if (p.len > self.accummulators[i].len) {
@@ -662,14 +662,14 @@ pub const ReduceStep = struct {
         return true;
     }
 
-    pub fn reset(self: *ReduceStep, io: std.Io, line_allocator: Allocator) DestructError!void {
+    pub fn reset(self: *ReduceStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         var outrefs = try line_allocator.alloc(RefMap, self.scopeDefs.len);
 
         for (self.scopeDefs, 0..) |sd, i| {
             outrefs[i] = RefMap{ .name = sd.sym, .offset = @intCast(i) };
         }
-        _ = try self.next.accept(io, line_allocator, outrefs, self.views);
-        try self.next.reset(io, line_allocator);
+        _ = try self.next.accept(ctx, line_allocator, outrefs, self.views);
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
@@ -677,32 +677,32 @@ pub const EvalStep = struct {
     next: *StreamStep,
     expressions: []const AstNode,
 
-    pub fn accept(self: EvalStep, io: std.Io, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: EvalStep, ctx: *const runtime.Context, line_allocator: Allocator, refMap: []const RefMap, line: [][]const u8) DestructError!bool {
         var ret = ArrayList([]const u8).empty;
         for (self.expressions) |pred| {
-            const p = try resolveCharsValue(io, line_allocator, refMap, line, pred);
+            const p = try resolveCharsValue(ctx, line_allocator, refMap, line, pred);
 
             try ret.append(line_allocator, p);
         }
 
-        return try self.next.accept(io, line_allocator, refMap, ret.items);
+        return try self.next.accept(ctx, line_allocator, refMap, ret.items);
     }
-    pub fn reset(self: *EvalStep, io: std.Io, line_allocator: Allocator) DestructError!void {
-        try self.next.reset(io, line_allocator);
+    pub fn reset(self: *EvalStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
+        try self.next.reset(ctx, line_allocator);
     }
 };
 
 pub const SystemOutStep = struct {
     writer: std.Io.File,
 
-    pub fn accept(self: SystemOutStep, io: std.Io, line: [][]const u8) DestructError!bool {
+    pub fn accept(self: SystemOutStep, ctx: *const runtime.Context, line: [][]const u8) DestructError!bool {
         for (line, 0..) |o, i| {
             if (i != 0) {
-                try self.write(io, " ");
+                try self.write(ctx.io, " ");
             }
-            try self.write(io, o);
+            try self.write(ctx.io, o);
         }
-        try self.write(io, "\n");
+        try self.write(ctx.io, "\n");
         return true;
     }
 
@@ -715,39 +715,39 @@ pub const SystemOutStep = struct {
             }
         };
     }
-    pub fn reset(_: *SystemOutStep, _: std.Io) DestructError!void {}
+    pub fn reset(_: *SystemOutStep, _: *const runtime.Context) DestructError!void {}
 };
 
 pub const ExecStep = struct {
     allocator: Allocator,
     cmd: []const u8,
 
-    pub fn accept(self: ExecStep, io: std.Io, line: [][]const u8) !bool {
+    pub fn accept(self: ExecStep, ctx: *const runtime.Context, line: [][]const u8) !bool {
         var cmdLine = ArrayList([]const u8).empty;
         try cmdLine.append(self.allocator, self.cmd);
         try cmdLine.appendSlice(self.allocator, line);
-        var child = std.process.spawn(io, .{ .argv = cmdLine.items }) catch {
+        var child = std.process.spawn(ctx.io, .{ .argv = cmdLine.items }) catch {
             std.debug.print("Failed to execute '{s}'\n", .{self.cmd});
             std.process.exit(1);
         };
-        defer child.kill(io);
-        _ = child.wait(io) catch {
+        defer child.kill(ctx.io);
+        _ = child.wait(ctx.io) catch {
             std.debug.print("Failed to execute '{s}'\n", .{self.cmd});
             std.process.exit(1);
         };
         return true;
     }
 
-    pub fn reset(_: *ExecStep, _: std.Io) DestructError!void {}
+    pub fn reset(_: *ExecStep, _: *const runtime.Context) DestructError!void {}
 };
 
 pub const CollectStep = struct {
     allocator: Allocator,
     items: ArrayList([][]const u8),
 
-    pub fn accept(self: *CollectStep, _: std.Io, line: [][]const u8) !bool {
+    pub fn accept(self: *CollectStep, _: *const runtime.Context, line: [][]const u8) !bool {
         try self.items.append(self.allocator, line);
         return true;
     }
-    pub fn reset(_: *CollectStep, _: std.Io) DestructError!void {}
+    pub fn reset(_: *CollectStep, _: *const runtime.Context) DestructError!void {}
 };

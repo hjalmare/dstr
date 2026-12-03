@@ -108,6 +108,8 @@ There is currently a small selection of functions implemented.
 | `trim(val)`             | `val.trim()`            | Remove all whitespace from both ends of var                                           |
 | `trim(val prtn)`        | `val.trim(ptrn)`        | Remove all characters in `ptrn` from both ends of var                                 |
 | `length(val1)`          | `val1.length()`         | Returns the length of the string `val1`                                               |
+| `env(name default?)`    | `name.env(default?)`    | Returns the environment variable `name`, or `default` when it is missing              |
+| `readFile(path)`        | `path.readFile()`       | Returns the contents of the file at `path` (cached, 64 MiB limit)                     |
 | `eq(val1 val2)`         | `val1.eq(val2)`         | Returns true if `val1 = val2`                                                         |
 | `startsWith(val1 val2)` | `val1.startsWith(val2)` | Returns true if `val1` starts with the value of `val2`                                |
 | `endsWith(val1 val2)`   | `val1.endsWith(val2)`   | Returns true if `val1` ends with the value of  `val2`                                 |
