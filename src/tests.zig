@@ -191,6 +191,20 @@ test "segment: two fields" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
+test "segment: no space before output" {
+    const input = "aa";
+    const src = "'{a}'a";
+    const expectedOutput = [_][]const u8{"aa"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "positional: no space before output" {
+    const input = "aa";
+    const src = "[a]a";
+    const expectedOutput = [_][]const u8{"aa"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
 test "segment: skip with underscore" {
     const input = "0123456789";
     const src = "'{_}3456{a}9' a";

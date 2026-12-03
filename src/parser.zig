@@ -407,18 +407,23 @@ pub fn compile(programAllocator: Allocator, source: []const u8, terminalStream: 
     const evalStep = try programAllocator.create(StreamStep);
 
     var stream: *StreamStep = undefined;
-    if (it.next() == '.') {
-        stream = parseStreamFun(programAllocator, input.refs, evalStep, &it) catch |err| {
-            switch (err) {
-                DestructError.unexpected_char => {
-                    try it.printUnexpectedCharError(programAllocator);
-                },
-                else => {
-                    std.debug.print("Compilation error {any}\n", .{ .err = err });
-                },
-            }
-            return err;
-        };
+    if (it.next()) |c| {
+        if (c == '.') {
+            stream = parseStreamFun(programAllocator, input.refs, evalStep, &it) catch |err| {
+                switch (err) {
+                    DestructError.unexpected_char => {
+                        try it.printUnexpectedCharError(programAllocator);
+                    },
+                    else => {
+                        std.debug.print("Compilation error {any}\n", .{ .err = err });
+                    },
+                }
+                return err;
+            };
+        } else {
+            it.rewind();
+            stream = evalStep;
+        }
     } else {
         stream = evalStep;
     }
