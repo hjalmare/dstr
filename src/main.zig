@@ -200,5 +200,8 @@ pub fn main(init: std.process.Init) !void {
     defer file_cache.deinit();
     const ctx = runtime.Context{ .io = io, .environ_map = init.environ_map, .file_cache = &file_cache };
 
-    try runProgram(&ctx, allocator, src, exe);
+    runProgram(&ctx, allocator, src, exe) catch |err| {
+        std.debug.print("error: {s}\n", .{@errorName(err)});
+        std.process.exit(1);
+    };
 }
