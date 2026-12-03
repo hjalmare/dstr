@@ -102,17 +102,17 @@ fn splitSegments(allocator: Allocator, segments: []const runtime.SegmentNode, in
     return ret.items;
 }
 
-fn execLine(allocator: Allocator, program: Program, line: [][]const u8) !ArrayList([]const u8) {
+fn execLine(io: std.Io, allocator: Allocator, program: Program, line: [][]const u8) !ArrayList([]const u8) {
     var ret = ArrayList([]const u8).empty;
 
     for (program.ex.items) |ex| {
-        try ret.append(allocator, try resolveCharsValue(allocator, program.refMap, line, ex));
+        try ret.append(allocator, try resolveCharsValue(io, allocator, program.refMap, line, ex));
     }
 
     return ret;
 }
 
-fn runProgram(programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !void {
+fn runProgram(io: std.Io, programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !void {
 
     //Allocator used for each line of input
     var lineArena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -121,10 +121,10 @@ fn runProgram(programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !v
 
     //Read system in
     var stdin_buffer: [4 * 1024 * 1024]u8 = undefined;
-    var stdin_reader = std.fs.File.stdin().reader(&stdin_buffer);
+    var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buffer);
     var stdin = &stdin_reader.interface;
 
-    const stdout = std.fs.File.stdout();
+    const stdout = std.Io.File.stdout();
 
     var stream: streamstep.StreamStep = if (exe) |ex|
         streamstep.StreamStep{ .exec = streamstep.ExecStep{ .allocator = lineAllocator, .cmd = ex } }
@@ -135,7 +135,8 @@ fn runProgram(programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !v
         std.process.exit(1);
     };
 
-    while (stdin.takeDelimiterExclusive('\n')) |in| {
+    while (stdin.takeDelimiter('\n')) |maybe_in| {
+        const in = maybe_in orelse break;
         //TODO: Get rid of repetative code here
         const splatInput = switch (pgm.input) {
             .positional => splitInput(lineAllocator, in),
@@ -153,7 +154,7 @@ fn runProgram(programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !v
             }
         };
 
-        const cont = pgm.stream.accept(lineAllocator, pgm.refMap, splatInput) catch |err| {
+        const cont = pgm.stream.accept(io, lineAllocator, pgm.refMap, splatInput) catch |err| {
             if (err == DestructError.missing_input) {
                 if (debug) {
                     std.debug.print("Missing input!\n", .{});
@@ -174,18 +175,15 @@ fn runProgram(programAllocator: Allocator, src: []const u8, exe: ?[]const u8) !v
         // input = try stdin.takeDelimiterExclusive('\n');
     } else |_| {}
 
-    try pgm.stream.reset(lineAllocator);
+    try pgm.stream.reset(io, lineAllocator);
 }
 
-pub fn main() !void {
-    //Allocator used for the duration of the main program
-    var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    const allocator = gpa.allocator();
-    defer gpa.deinit();
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    const allocator = init.arena.allocator();
 
     //Process args
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
+    const args = try init.minimal.args.toSlice(allocator);
     if (debug) {
         for (args) |a| {
             std.debug.print("arg: {s}\n", .{a});
@@ -201,7 +199,7 @@ pub fn main() !void {
     const src = args[1];
     const exe = if (args.len == 3) args[2] else null;
 
-    try runProgram(allocator, src, exe);
+    try runProgram(io, allocator, src, exe);
 }
 
 // Segment input tests
@@ -583,7 +581,7 @@ test "Fail on missing paren in stream" {
 }
 
 fn soutStream() streamstep.StreamStep {
-    const stdout = std.fs.File.stdout();
+    const stdout = std.Io.File.stdout();
     return streamstep.StreamStep{ .systemOut = streamstep.SystemOutStep{ .writer = stdout } };
 }
 
@@ -599,7 +597,7 @@ fn failTest(src: []const u8, input: []const u8, expected_error: DestructError) !
     };
     const splatInput = try splitInput(allocator, input);
 
-    _ = execLine(allocator, pgm, splatInput) catch |err| {
+    _ = execLine(std.testing.io, allocator, pgm, splatInput) catch |err| {
         try expect(err == expected_error);
         return;
     };
@@ -634,7 +632,7 @@ test "comp2 test" {
     const splatInput = try splitInput(allocator, input);
     var streamStep: streamstep.StreamStep = soutStream();
     const pgm = try compile(allocator, src, &streamStep);
-    const ret = try execLine(allocator, pgm, splatInput);
+    const ret = try execLine(std.testing.io, allocator, pgm, splatInput);
     const expected = [_][]const u8{ "strings baby", "aa", "cc" };
     try assertStrSlice(ret.items, expected[0..]);
 }
@@ -649,7 +647,7 @@ test "comp3 test" {
     const splatInput = try splitInput(allocator, input);
     var streamStep: streamstep.StreamStep = soutStream();
     const pgm = try compile(allocator, src, &streamStep);
-    const ret = try execLine(allocator, pgm, splatInput);
+    const ret = try execLine(std.testing.io, allocator, pgm, splatInput);
     const expected = [_][]const u8{ "aa", "strings cc" };
     try assertStrSlice(ret.items, expected[0..]);
 }
@@ -678,9 +676,9 @@ fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const
             .positional => try splitInput(allocator, input),
             .segments => try splitSegments(allocator, pgm.input.segments, input),
         };
-        _ = try pgm.stream.accept(allocator, pgm.refMap, splatInput);
+        _ = try pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput);
     }
-    try pgm.stream.reset(allocator);
+    try pgm.stream.reset(std.testing.io, allocator);
     const ret = colStep.collect.items.items[0];
     try assertStrSlice(ret, expected[0..]);
 }

@@ -69,7 +69,7 @@ pub const AstNode = union(AstNodeType) {
     }
 };
 
-pub const BuiltinFn = *const fn (Allocator, []const RefMap, [][]const u8, []const AstNode) DestructError!PrimitiveValue;
+pub const BuiltinFn = *const fn (std.Io, Allocator, []const RefMap, [][]const u8, []const AstNode) DestructError!PrimitiveValue;
 
 pub const ScopeDef = struct {
     sym: []const u8,
@@ -120,16 +120,16 @@ pub const RefMap = struct {
 // Executor enginge, recursively resolve values
 // ====================================================================================
 
-pub fn resolveCharsValue(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) ![]const u8 {
-    var ret = try resolvePrimitiveValue(allocator, refMap, line, node);
+pub fn resolveCharsValue(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) ![]const u8 {
+    var ret = try resolvePrimitiveValue(io, allocator, refMap, line, node);
     return ret.toChars(allocator);
 }
 
-pub fn resolvePrimitiveValue(allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) !PrimitiveValue {
+pub fn resolvePrimitiveValue(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) !PrimitiveValue {
     return switch (node) {
         .chars => PrimitiveValue{ .chars = node.chars },
         .ref => PrimitiveValue{ .chars = try resolveRef(refMap, line, node.ref) },
-        .fun => node.fun.impl(allocator, refMap, line, node.fun.args),
+        .fun => node.fun.impl(io, allocator, refMap, line, node.fun.args),
         .int => PrimitiveValue{ .int = node.int },
         .scopeDefs => DestructError.unknown_function,
     };
