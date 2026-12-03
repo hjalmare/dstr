@@ -268,13 +268,101 @@ $ ls -ld * | dstr "[_ _ _ _ si ... fi] fi 'size: {si}'" ./test.sh
 ```
 
 
-## TODO
-* Lots of cleanup :D
-* Nicer errors and error checking
-* csv parsing
-* use files as input
-* compiletime typecheck
-* toggleable strict mode
-* Jit
-* Regex support
-* Access to env vars
+## Examples by feature
+
+### String functions
+
+Take a date apart with `slice`. A negative start counts from the end.
+
+```
+$ echo 2022-05-04 | dstr "[d] d.slice(0 4) d.slice(5 2) d.slice(-2)"
+> 2022 05 04
+```
+
+Find a substring with `index`. It returns `-1` when the needle is missing.
+
+```
+$ echo 'GET /mypage' | dstr "[m u] if(u.index('mypage').gt(-1) 'page' 'other')"
+> page
+```
+
+Repeat a string with `repeat`, and add numbers with `sum`.
+
+```
+$ echo x | dstr "[a] a.repeat(3)"
+> xxx
+
+$ echo '2 3 5' | dstr "[a b c] sum(a b c)"
+> 10
+```
+
+Read an environment variable with `env`, with a fallback when it is missing.
+
+```
+$ echo hi | DSTR_NAME=world dstr "[a] str('hello ' env('DSTR_NAME'))"
+> hello world
+
+$ echo hi | dstr "[a] env('DSTR_MISSING' 'anonymous')"
+> anonymous
+```
+
+Read a file with `readFile`. The contents are cached, so a large pipeline reads the file once.
+
+```
+$ echo . | dstr "[a] readFile('src/VERSION.txt').trim()"
+> SNAPSHOT
+```
+
+### Stream steps
+
+Keep the last lines with `tail`.
+
+```
+$ printf '1\n2\n3\n4\n5\n' | dstr "[a].tail(2) a"
+> 4
+> 5
+```
+
+Drop adjacent duplicates with `uniq`. Combine it with `sort` to drop all duplicates.
+
+```
+$ printf 'a\na\nb\nb\na\n' | dstr "[a].uniq() a"
+> a
+> b
+> a
+
+$ printf 'b\na\nb\n' | dstr "[a].sort(a).uniq() a"
+> a
+> b
+```
+
+`takeWhile` stops at the first line that fails the predicate; `dropWhile` skips until the first line that passes.
+
+```
+$ printf '1\n2\n3\n4\n5\n' | dstr "[a].takeWhile(a.lt('3')) a"
+> 1
+> 2
+
+$ printf '1\n2\n3\n4\n5\n' | dstr "[a].dropWhile(a.lt('3')) a"
+> 3
+> 4
+> 5
+```
+
+Add a line number with `number`, and join all lines with `join`.
+
+```
+$ printf 'alpha\nbeta\n' | dstr "[a].number() number a"
+> 1 alpha
+> 2 beta
+
+$ printf 'a\nb\nc\n' | dstr "[a].join(',') joined"
+> a,b,c
+```
+
+Stream steps compose. This filters, then numbers the remaining lines.
+
+```
+$ printf 'a\nb\nc\n' | dstr "[a].filter(a.eq('b')).number() number a"
+> 1 b
+```
