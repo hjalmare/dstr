@@ -679,6 +679,23 @@ test "function: readFile too long" {
     try failTest(src, input, DestructError.file_too_long);
 }
 
+test "file cache limit" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var cache = runtime.FileCache.init(allocator);
+    defer cache.deinit();
+    cache.max_bytes = 10;
+
+    try std.testing.expect(try cache.put("a", "12345"));
+    try std.testing.expect(try cache.put("b", "12345"));
+    try std.testing.expect(!(try cache.put("c", "1")));
+    try std.testing.expect(cache.get("a") != null);
+    try std.testing.expect(cache.get("b") != null);
+    try std.testing.expect(cache.get("c") == null);
+}
+
 test "function: cmd" {
     const src = "[a] cmd('echo' a)";
     const input = "hi";

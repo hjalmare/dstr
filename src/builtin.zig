@@ -322,14 +322,14 @@ fn builtinReadFile(ctx: *const runtime.Context, allocator: Allocator, refMap: []
         return PrimitiveValue{ .chars = cached };
     }
 
-    const data = std.Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.file_cache.allocator, .limited(max_file_size)) catch |err| {
+    const data = std.Io.Dir.cwd().readFileAlloc(ctx.io, path, allocator, .limited(max_file_size)) catch |err| {
         return switch (err) {
             error.FileNotFound => DestructError.file_not_found,
             error.StreamTooLong => DestructError.file_too_long,
             else => DestructError.invocation_error,
         };
     };
-    try ctx.file_cache.put(path, data);
+    _ = ctx.file_cache.put(path, data) catch {};
     return PrimitiveValue{ .chars = data };
 }
 

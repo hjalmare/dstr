@@ -25,6 +25,8 @@ pub const DestructError = error{
 pub const FileCache = struct {
     map: std.StringHashMap([]const u8),
     allocator: Allocator,
+    bytes: usize = 0,
+    max_bytes: usize = 256 * 1024 * 1024,
 
     pub fn init(allocator: Allocator) FileCache {
         return .{ .map = std.StringHashMap([]const u8).init(allocator), .allocator = allocator };
@@ -42,11 +44,18 @@ pub const FileCache = struct {
         return self.map.get(path);
     }
 
-    pub fn put(self: *FileCache, path: []const u8, data: []u8) !void {
+    /// Caches `data` under `path` when it fits in the cache. Returns `true` when
+    /// the data was cached. The caller keeps ownership of `data` either way.
+    pub fn put(self: *FileCache, path: []const u8, data: []const u8) !bool {
+        if (self.bytes + data.len > self.max_bytes) return false;
+
         const key = try self.allocator.dupe(u8, path);
         errdefer self.allocator.free(key);
-        errdefer self.allocator.free(data);
-        try self.map.put(key, data);
+        const value = try self.allocator.dupe(u8, data);
+        errdefer self.allocator.free(value);
+        try self.map.put(key, value);
+        self.bytes += data.len;
+        return true;
     }
 };
 
