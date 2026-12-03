@@ -13,6 +13,9 @@ It has features from cut, awk and xargs but with a more c-like interface.
 dstr "destructoring output" executable?
 ```
 
+Input lines are limited to 4 MiB. A longer line is skipped with a warning, and
+the rest of the input is still processed.
+
 ### Destructoring
 dstr splits input from system in, and uses a destructoring expression to bind
 parts of the split input to a symbol name. 

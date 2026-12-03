@@ -1,5 +1,6 @@
 Usage: dstr "destructoring output" [executable]
 Reads lines from system in and break out substrings.
+Input lines are limited to 4 MiB; longer lines are skipped with a warning.
 Example 1: dstr "[a _ c] c a.upper()"
 Example 2: dstr "'foo {_} bar {a}' a.first(2)"
 

@@ -121,7 +121,18 @@ fn runProgram(ctx: *const runtime.Context, programAllocator: Allocator, src: []c
     };
 
     while (true) {
-        const maybe_in = stdin.takeDelimiter('\n') catch |err| return err;
+        const maybe_in = stdin.takeDelimiter('\n') catch |err| switch (err) {
+            error.StreamTooLong => {
+                std.debug.print("Input line is over 4 MiB; skipping it\n", .{});
+                _ = stdin.discardDelimiterInclusive('\n') catch |discard_err| switch (discard_err) {
+                    error.EndOfStream => break,
+                    else => return discard_err,
+                };
+                _ = lineArena.reset(std.heap.ArenaAllocator.ResetMode.retain_capacity);
+                continue;
+            },
+            error.ReadFailed => return err,
+        };
         const in = maybe_in orelse break;
         //TODO: Get rid of repetative code here
         const splatInput = switch (pgm.input) {
