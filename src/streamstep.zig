@@ -316,19 +316,26 @@ pub const SortStep = struct {
 
     pub fn reset(self: *SortStep, ctx: *const runtime.Context, line_allocator: Allocator) DestructError!void {
         var sortRefs = try line_allocator.alloc(SortRef, self.bufferedInput.items.len);
+        var sort_count: usize = 0;
         for (self.bufferedInput.items, 0..) |b, i| {
-            const sortVal = try resolveCharsValue(ctx, line_allocator, b.refMap, b.line, self.sortBy);
-            sortRefs[i] = SortRef{
+            const sortVal = resolveCharsValue(ctx, line_allocator, b.refMap, b.line, self.sortBy) catch |err| {
+                if (err == DestructError.missing_input) continue;
+                return err;
+            };
+            sortRefs[sort_count] = SortRef{
                 .value = sortVal,
                 .index = i,
             };
+            sort_count += 1;
         }
-        std.sort.block(SortRef, sortRefs, {}, sortFun);
-        for (sortRefs) |s| {
+        std.sort.block(SortRef, sortRefs[0..sort_count], {}, sortFun);
+        for (sortRefs[0..sort_count]) |s| {
             const i = self.bufferedInput.items[s.index];
-            if (!try self.next.accept(ctx, line_allocator, i.refMap, i.line)) {
-                break;
-            }
+            const cont = self.next.accept(ctx, line_allocator, i.refMap, i.line) catch |err| {
+                if (err == DestructError.missing_input) continue;
+                return err;
+            };
+            if (!cont) break;
         }
         try self.next.reset(ctx, line_allocator);
     }
@@ -376,7 +383,11 @@ pub const TailStep = struct {
             var i: usize = 0;
             while (i < self.count) : (i += 1) {
                 const entry = self.bufferedInput[(start + i) % n];
-                if (!try self.next.accept(ctx, line_allocator, entry.refMap, entry.line)) break;
+                const cont = self.next.accept(ctx, line_allocator, entry.refMap, entry.line) catch |err| {
+                    if (err == DestructError.missing_input) continue;
+                    return err;
+                };
+                if (!cont) break;
             }
         }
         try self.next.reset(ctx, line_allocator);
@@ -593,7 +604,9 @@ pub const JoinStep = struct {
         refs[0] = .{ .name = "joined", .offset = 0 };
         var out = try line_allocator.alloc([]const u8, 1);
         out[0] = joined;
-        _ = try self.next.accept(ctx, line_allocator, refs, out);
+        _ = self.next.accept(ctx, line_allocator, refs, out[0..]) catch |err| {
+            if (err != DestructError.missing_input) return err;
+        };
         try self.next.reset(ctx, line_allocator);
     }
 };
@@ -668,7 +681,9 @@ pub const ReduceStep = struct {
         for (self.scopeDefs, 0..) |sd, i| {
             outrefs[i] = RefMap{ .name = sd.sym, .offset = @intCast(i) };
         }
-        _ = try self.next.accept(ctx, line_allocator, outrefs, self.views);
+        _ = self.next.accept(ctx, line_allocator, outrefs, self.views) catch |err| {
+            if (err != DestructError.missing_input) return err;
+        };
         try self.next.reset(ctx, line_allocator);
     }
 };

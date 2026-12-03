@@ -35,6 +35,23 @@ fn runCollect(ctx: *const runtime.Context, allocator: Allocator, src: []const u8
     return colStep.collect.items.items;
 }
 
+fn runCollectSkip(ctx: *const runtime.Context, allocator: Allocator, src: []const u8, inputs: []const []const u8) ![]const []const []const u8 {
+    var colStep = collectStream(allocator);
+    const pgm = try compile(allocator, src, &colStep);
+    for (inputs) |input| {
+        const splatInput = switch (pgm.input) {
+            .positional => try splitInput(allocator, input),
+            .segments => try splitSegments(allocator, pgm.input.segments, input),
+        };
+        _ = pgm.stream.accept(ctx, allocator, pgm.refMap, splatInput) catch |err| {
+            if (err == DestructError.missing_input) continue;
+            return err;
+        };
+    }
+    try pgm.stream.reset(ctx, allocator);
+    return colStep.collect.items.items;
+}
+
 fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !void {
     const inputs = [_][]const u8{input};
     try quickMultiTest(src, inputs[0..], expected);
@@ -70,6 +87,21 @@ fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const
     const ctx = runtime.Context{ .io = std.testing.io, .environ_map = &environ_map, .file_cache = &file_cache };
 
     const lines = try runCollect(&ctx, allocator, src, inputs);
+    try std.testing.expectEqualDeep(expected, lines[0]);
+}
+
+fn quickMultiTestSkip(src: []const u8, inputs: []const []const u8, expected: []const []const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var environ_map: std.process.Environ.Map = .init(allocator);
+    defer environ_map.deinit();
+    var file_cache = runtime.FileCache.init(allocator);
+    defer file_cache.deinit();
+    const ctx = runtime.Context{ .io = std.testing.io, .environ_map = &environ_map, .file_cache = &file_cache };
+
+    const lines = try runCollectSkip(&ctx, allocator, src, inputs);
     try std.testing.expectEqualDeep(expected, lines[0]);
 }
 
@@ -720,6 +752,34 @@ test "stream: sort after let" {
     const inputs = [_][]const u8{ "b", "a" };
     const expectedOutput = [_][]const u8{"A"};
     try quickMultiTest(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: sort short line" {
+    const src = "[a b].sort(a) b";
+    const inputs = [_][]const u8{ "x", "a b" };
+    const expectedOutput = [_][]const u8{"b"};
+    try quickMultiTestSkip(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: tail short line" {
+    const src = "[a b].tail(2) b";
+    const inputs = [_][]const u8{ "x", "a b" };
+    const expectedOutput = [_][]const u8{"b"};
+    try quickMultiTestSkip(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: join short line" {
+    const src = "[a b].join(',') joined";
+    const inputs = [_][]const u8{ "x", "a b" };
+    const expectedOutput = [_][]const u8{"x,a,b"};
+    try quickMultiTestSkip(src, inputs[0..], expectedOutput[0..]);
+}
+
+test "stream: reduce short line" {
+    const src = "[a b].reduce([c=b.max()]) c";
+    const inputs = [_][]const u8{ "x", "a b" };
+    const expectedOutput = [_][]const u8{"b"};
+    try quickMultiTestSkip(src, inputs[0..], expectedOutput[0..]);
 }
 
 test "stream: tail" {
