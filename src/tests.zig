@@ -721,6 +721,27 @@ test "stream: let with multiple bindings" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
+test "stream: let long name" {
+    const src = "[a].let([hello=a.upper()]) hello";
+    const input = "aa";
+
+    const expectedOutput = [_][]const u8{"AA"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "stream: let name with digit" {
+    const src = "[a].let([b2=a.upper()]) b2";
+    const input = "aa";
+
+    const expectedOutput = [_][]const u8{"AA"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "fail: let missing equals" {
+    const src = "[a].let([b a]) b";
+    try failCompile(src, DestructError.unexpected_char);
+}
+
 test "stream: reduce max" {
     const src = "[a].reduce([b=a.max()]) b";
     const input = [_][]const u8{ "bb", "aa" };
@@ -734,6 +755,14 @@ test "stream: reduce min" {
     const input = [_][]const u8{ "bb", "aa" };
 
     const expectedOutput = [_][]const u8{"aa"};
+    try quickMultiTest(src, input[0..], expectedOutput[0..]);
+}
+
+test "stream: reduce long name" {
+    const src = "[a].reduce([total=a.max()]) total";
+    const input = [_][]const u8{ "bb", "aa" };
+
+    const expectedOutput = [_][]const u8{"bb"};
     try quickMultiTest(src, input[0..], expectedOutput[0..]);
 }
 

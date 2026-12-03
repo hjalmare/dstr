@@ -777,10 +777,19 @@ pub fn readSymName(allocator: Allocator, it: *StringReader) DestructError![]cons
         return DestructError.InvalidCharacter;
     }
 
-    _ = it.next();
+    var at_eof = false;
+    while (it.next()) |c| {
+        if (!ascii.isAlphanumeric(c)) {
+            break;
+        }
+    } else {
+        at_eof = true;
+    }
+
     if (debug) {
         std.debug.print("Exit readSymName: {s}\n", .{it.selection()});
     }
+    if (at_eof) return it.selectionInc();
     return it.selection();
 }
 
@@ -804,6 +813,7 @@ pub fn readScopeDef(allocator: Allocator, it: *StringReader) DestructError!AstNo
         it.skipWhitespace();
         if (it.peek() != '=') {
             try it.printUnexpectedCharError(allocator);
+            return DestructError.unexpected_char;
         }
         _ = it.next(); //skip =
         it.skipWhitespace();
