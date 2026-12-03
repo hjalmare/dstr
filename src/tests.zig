@@ -79,77 +79,77 @@ fn failCompile(src: []const u8, expected_error: DestructError) !void {
 // Template (segment) input
 // ============================================================================
 
-test "segment.input.single.mid" {
+test "segment: single field in the middle" {
     const input = "0123456789";
     const src = "'01{a}456789' a";
     const expectedOutput = [_][]const u8{"23"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.input.single.start" {
+test "segment: single field at the start" {
     const input = "0123456789";
     const src = "'{a}23456789' a";
     const expectedOutput = [_][]const u8{"01"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.input.single.end" {
+test "segment: single field at the end" {
     const input = "0123456789";
     const src = "'01234567{a}' a";
     const expectedOutput = [_][]const u8{"89"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.input.single.all" {
+test "segment: single field spans all input" {
     const input = "0123456789";
     const src = "'{a}' a";
     const expectedOutput = [_][]const u8{"0123456789"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.input.double.all" {
+test "segment: two fields" {
     const input = "0123456789";
     const src = "'{a}3456{b}9' a b";
     const expectedOutput = [_][]const u8{ "012", "78" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.input.double.skip" {
+test "segment: skip with underscore" {
     const input = "0123456789";
     const src = "'{_}3456{a}9' a";
     const expectedOutput = [_][]const u8{"78"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.input.tripple.skip" {
+test "segment: skip multiple with underscores" {
     const input = "0123456789";
     const src = "'{_}3{_}6{a}9' a";
     const expectedOutput = [_][]const u8{"78"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.escape" {
+test "segment: escaped quote" {
     const input = "01\"23456789";
     const src = "'01\\\"23456{a}9' a";
     const expectedOutput = [_][]const u8{"78"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.escape.tab" {
+test "segment: escaped tab" {
     const input = "01\t23456789";
     const src = "'01\\t23456{a}9' a";
     const expectedOutput = [_][]const u8{"78"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.escape.tab2" {
+test "segment: escaped tabs separate fields" {
     const input = "aa\tbb\tcc";
     const src = "'{a}\\t{b}\\t{c}' a b c";
     const expectedOutput = [_][]const u8{ "aa", "bb", "cc" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "segment.trailing.underscore" {
+test "segment: trailing field value is underscore" {
     const src = "'foo{a}' a";
     const input = "foo_";
     const expectedOutput = [_][]const u8{"_"};
@@ -160,56 +160,56 @@ test "segment.trailing.underscore" {
 // Positional input
 // ============================================================================
 
-test "Ellipsis and string interpolation" {
+test "positional: ellipsis with string interpolation" {
     const src = "[ one ... two ]   two ' '  'says {one} aswell' ";
     const input = "hello a b c malte";
     const expectedOutput = [_][]const u8{ "malte", " ", "says hello aswell" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Ellipsis and string interpolation2" {
+test "positional: ellipsis with string interpolation and leading space" {
     const src = "[ one ... two ] two ' says {one} aswell' ";
     const input = "hello a b c malte";
     const expectedOutput = [_][]const u8{ "malte", " says hello aswell" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Ellipsis 2 args" {
+test "positional: ellipsis with two args" {
     const src = "[ one ... two ] one two";
     const input = "AA BB";
     const expectedOutput = [_][]const u8{ "AA", "BB" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Ellipsis 4 args" {
+test "positional: ellipsis with four args" {
     const src = "[ one two ... three four ] one two three four";
     const input = "AA BB xx CC DD";
     const expectedOutput = [_][]const u8{ "AA", "BB", "CC", "DD" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Leading Ellipsis" {
+test "positional: leading ellipsis" {
     const src = "[ ... one two ] one two";
     const input = "AA BB";
     const expectedOutput = [_][]const u8{ "AA", "BB" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Param skipping" {
+test "positional: skip with ellipsis" {
     const src = "[ one ... _ two ]   one two";
     const input = "hello a b c malte";
     const expectedOutput = [_][]const u8{ "hello", "malte" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Param skipping 2" {
+test "positional: skip with underscores" {
     const src = "[ one _  _ two ] one two";
     const input = "aa bb cc dd";
     const expectedOutput = [_][]const u8{ "aa", "dd" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "input.crlf" {
+test "positional: CRLF line" {
     const src = "[a b] b";
     const input = "a b\r";
     const expectedOutput = [_][]const u8{"b"};
@@ -220,70 +220,70 @@ test "input.crlf" {
 // String interpolation and escaping
 // ============================================================================
 
-test "Escaping characters" {
+test "string: escaped quotes" {
     const src = "[ one _  _ ] one 'look \\'at\\' me'";
     const input = "aa bb cc";
     const expectedOutput = [_][]const u8{ "aa", "look 'at' me" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Escaping characters3" {
+test "string: escaped tab" {
     const src = "[_] str('\\t' 't')";
     const input = "aa bb cc";
     const expectedOutput = [_][]const u8{"\tt"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "string.interpolation.oneone" {
+test "string: interpolation repeated field" {
     const src = "[ one _  _ ] '{one}-{one}'";
     const input = "aa bb cc";
     const expectedOutput = [_][]const u8{"aa-aa"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "string.interpolation.last" {
+test "string: interpolation and field output" {
     const src = "[ one ] '{one}' one";
     const input = "aa";
     const expectedOutput = [_][]const u8{ "aa", "aa" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "string.interpolation.escapeqt" {
+test "string: escaped quote in interpolation" {
     const src = "[ one ] '{one}\\'' one";
     const input = "aa";
     const expectedOutput = [_][]const u8{ "aa'", "aa" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "string.interpolation.escapeleadingcurly" {
+test "string: escaped leading brace" {
     const src = "[a] '\\{{a}'";
     const input = "aa";
     const expectedOutput = [_][]const u8{"{aa"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "String nested interpolation" {
+test "string: nested interpolation" {
     const src = "[ one ] upper('{one}')";
     const input = "aa";
     const expectedOutput = [_][]const u8{"AA"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "String nested interpolation2" {
+test "string: nested interpolation with function" {
     const src = "[ one ] upper('{upper(one)}')";
     const input = "aa";
     const expectedOutput = [_][]const u8{"AA"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "String nested interpolation3" {
+test "string: nested interpolation with spaces" {
     const src = "[ one ] upper('{ upper( one ) }')";
     const input = "aa";
     const expectedOutput = [_][]const u8{"AA"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "String interpolation with spaces" {
+test "string: interpolation with spaces around field" {
     const src = "[ one _  _ ] '{ one}-{one }'";
     const input = "aa bb cc";
     const expectedOutput = [_][]const u8{"aa-aa"};
@@ -294,119 +294,119 @@ test "String interpolation with spaces" {
 // Functions
 // ============================================================================
 
-test "function.upper.1" {
+test "function: upper with dot syntax" {
     const src = "[ one two ] one.upper() two";
     const input = "aa bb";
     const expectedOutput = [_][]const u8{ "AA", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "function.upper.2" {
+test "function: upper with call syntax" {
     const src = "[ one two ] one upper(two)";
     const input = "aa bb";
     const expectedOutput = [_][]const u8{ "aa", "BB" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function first" {
+test "function: first" {
     const src = "[ one two ] one.first(2) two";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{ "aa", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function first larger than input" {
+test "function: first clamps to input length" {
     const src = "[ one two ] one.first(100) two";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{ "aaaa", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function chaining" {
+test "function: chained first and upper" {
     const src = "[ one two ] one.first(2).upper() two";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{ "AA", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function chaining 3x" {
+test "function: chained upper twice" {
     const src = "[ one two ] first(one 2).upper().upper()";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{"AA"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function chaining 4x" {
+test "function: chained first and rpad" {
     const src = "[ one two ] one.first(2).rpad(4 two.first(2))";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{"aabb"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function nested" {
+test "function: nested first and upper" {
     const src = "[ one two ] first(upper(one) 2) two";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{ "AA", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function nested 2" {
+test "function: nested if and startsWith" {
     const src = "[ one two ] if(one.startsWith('b') '' first(one 2)).upper()";
     const input = "aaaa bb";
     const expectedOutput = [_][]const u8{"AA"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "function.nested.3" {
+test "function: nested if, first, and upper" {
     const src = "[ one two ] if(one.startsWith('b') one.first(2) one).upper()";
     const input = "aaaa bbbb";
     const expectedOutput = [_][]const u8{"AAAA"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "function.chaining.5" {
+test "function: chained upper and first" {
     const src = "[ one two ] one.upper().first(1)";
     const input = "aaaa bbbb";
     const expectedOutput = [_][]const u8{"A"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function in string" {
+test "function: call inside interpolation" {
     const src = "[ one two ] 'a{one.upper()}a' two";
     const input = "aa bb";
     const expectedOutput = [_][]const u8{ "aAAa", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function string as arg" {
+test "function: string argument" {
     const src = "[ _ two ] upper('a') two";
     const input = "aa bb";
     const expectedOutput = [_][]const u8{ "A", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "Function string as arg spaces" {
+test "function: string argument with spaces" {
     const src = "[ _ two ] upper( 'a' ) two";
     const input = "aa bb";
     const expectedOutput = [_][]const u8{ "A", "bb" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "function.rpad.empty.filler" {
+test "function: rpad with empty filler" {
     const src = "[a] a.rpad(5 '')";
     const input = "hi";
     const expectedOutput = [_][]const u8{"hi"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "function.lpad.empty.filler" {
+test "function: lpad with empty filler" {
     const src = "[a] a.lpad(5 '')";
     const input = "hi";
     const expectedOutput = [_][]const u8{"hi"};
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "function.replace.empty.needle" {
+test "function: replace with empty needle" {
     const src = "[a] a.replace('' 'x')";
     const input = "aaaa";
     const expectedOutput = [_][]const u8{"aaaa"};
@@ -417,7 +417,7 @@ test "function.replace.empty.needle" {
 // Streams
 // ============================================================================
 
-test "stream.filter.match" {
+test "stream: filter match" {
     const src = "[a].filter(a.startsWith('a')) a";
     const input = "aa";
 
@@ -425,7 +425,7 @@ test "stream.filter.match" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "stream.let" {
+test "stream: let" {
     const src = "[a].let([b=a.upper()]) b";
     const input = "aa";
 
@@ -433,7 +433,7 @@ test "stream.let" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "stream.let2" {
+test "stream: let with multiple bindings" {
     const src = "[a].let([ b = a.upper() c = a]) '{b}{c}'";
     const input = "aa";
 
@@ -441,7 +441,7 @@ test "stream.let2" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "stream.reduce.max" {
+test "stream: reduce max" {
     const src = "[a].reduce([b=a.max()]) b";
     const input = [_][]const u8{ "bb", "aa" };
 
@@ -449,7 +449,7 @@ test "stream.reduce.max" {
     try quickMultiTest(src, input[0..], expectedOutput[0..]);
 }
 
-test "stream.reduce.min" {
+test "stream: reduce min" {
     const src = "[a].reduce([b=a.min()]) b";
     const input = [_][]const u8{ "bb", "aa" };
 
@@ -457,7 +457,7 @@ test "stream.reduce.min" {
     try quickMultiTest(src, input[0..], expectedOutput[0..]);
 }
 
-test "stream.reduce.long.line" {
+test "stream: reduce long line" {
     var long_buf: [2000]u8 = undefined;
     @memset(long_buf[0..], 'a');
     const long = long_buf[0..];
@@ -467,7 +467,7 @@ test "stream.reduce.long.line" {
     try quickMultiTest(src, inputs[0..], expectedOutput[0..]);
 }
 
-test "stream.sort.after.let" {
+test "stream: sort after let" {
     const src = "[a].let([b=a.upper()]).sort(b) b";
     const inputs = [_][]const u8{ "b", "a" };
     const expectedOutput = [_][]const u8{"A"};
@@ -478,14 +478,14 @@ test "stream.sort.after.let" {
 // End-to-end
 // ============================================================================
 
-test "comp2 test" {
+test "end-to-end: positional with literal and fields" {
     const src = "[ one _ two ] 'strings baby' one two";
     const input = "aa bb cc";
     const expectedOutput = [_][]const u8{ "strings baby", "aa", "cc" };
     try quickTest(src, input, expectedOutput[0..]);
 }
 
-test "comp3 test" {
+test "end-to-end: positional with interpolation" {
     const src = "[one _ two ] one 'strings {two}'";
     const input = "aa bb cc";
     const expectedOutput = [_][]const u8{ "aa", "strings cc" };
@@ -496,45 +496,45 @@ test "comp3 test" {
 // Failures
 // ============================================================================
 
-test "Fail on missing input" {
+test "fail: missing input" {
     const src = "[ one two three] one two three";
     const input = "aa bb";
     try failTest(src, input, DestructError.missing_input);
 }
 
-test "fail.ellipsis.empty.input" {
+test "fail: ellipsis with empty input" {
     const src = "[ ... one ] one";
     const input = "";
     try failTest(src, input, DestructError.missing_input);
 }
 
-test "Fail on non alpha ref" {
+test "fail: non-alpha field name" {
     const src = "[ one two 3hree] one two three";
     try failCompile(src, DestructError.ref_non_alpha);
 }
 
-test "Fail on underscore ref" {
+test "fail: underscore in output expression" {
     const src = "[ one _ two ] one _";
     const input = "aa bb cc";
     try failTest(src, input, DestructError.unexpected_char);
 }
 
-test "Fail on missing paren in stream" {
+test "fail: missing paren in stream" {
     const src = "[ one _ two ].filter(eq(one.upper() 'AA') one";
     try failCompile(src, DestructError.unexpected_char);
 }
 
-test "fail.unterminated.positional" {
+test "fail: unterminated positional input" {
     const src = "[a b";
     try failCompile(src, DestructError.unexpected_char);
 }
 
-test "fail.unterminated.segment" {
+test "fail: unterminated template input" {
     const src = "'foo{a}";
     try failCompile(src, DestructError.unexpected_char);
 }
 
-test "stream.reduce.non.function" {
+test "fail: reduce scope is not a function call" {
     const src = "[a].reduce([b=a]) b";
     try failCompile(src, DestructError.unexpected_char);
 }
