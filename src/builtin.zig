@@ -80,6 +80,18 @@ fn assertArgsEq(name: []const u8, expected: usize, actual: usize) !void {
     }
 }
 
+fn resolveCount(name: []const u8, ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) !usize {
+    const n = try (try resolvePrimitiveValue(ctx, allocator, refMap, line, node)).toInt();
+    if (n < 0) {
+        std.debug.print(
+            "Failed to execute '{s}', expects a non-negative number but got {d}\n",
+            .{ name, n },
+        );
+        return DestructError.exec_arg_error;
+    }
+    return std.math.cast(usize, n) orelse return DestructError.Overflow;
+}
+
 fn builtinUpper(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     try assertArgsEq("upper", 1, args.len);
     const arg1 = try resolveCharsValue(ctx, allocator, refMap, line, args[0]);
@@ -101,7 +113,7 @@ fn builtinLower(ctx: *const runtime.Context, allocator: Allocator, refMap: []con
 fn builtinFirst(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     try assertArgsEq("first", 2, args.len);
     const arg1 = args[0];
-    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(ctx, allocator, refMap, line, args[1])).toInt()));
+    const asInt = try resolveCount("first", ctx, allocator, refMap, line, args[1]);
 
     var refStr = try resolveCharsValue(ctx, allocator, refMap, line, arg1);
     const result = refStr[0..@min(asInt, refStr.len)];
@@ -219,7 +231,7 @@ fn builtinRPad(ctx: *const runtime.Context, allocator: Allocator, refMap: []cons
         return DestructError.exec_arg_error;
     }
     const arg1 = args[0];
-    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(ctx, allocator, refMap, line, args[1])).toInt()));
+    const asInt = try resolveCount("rpad", ctx, allocator, refMap, line, args[1]);
 
     const refStr = try resolveCharsValue(ctx, allocator, refMap, line, arg1);
     //Exit early if no padding is nneeded
@@ -252,7 +264,7 @@ fn builtinLPad(ctx: *const runtime.Context, allocator: Allocator, refMap: []cons
         return DestructError.exec_arg_error;
     }
     const arg1 = args[0];
-    const asInt = @as(usize, @intCast(try (try resolvePrimitiveValue(ctx, allocator, refMap, line, args[1])).toInt()));
+    const asInt = try resolveCount("lpad", ctx, allocator, refMap, line, args[1]);
 
     const refStr = try resolveCharsValue(ctx, allocator, refMap, line, arg1);
 

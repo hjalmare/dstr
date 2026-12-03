@@ -367,6 +367,24 @@ test "function: first clamps to input length" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
+test "function: first negative" {
+    const src = "[a] a.first(-1)";
+    const input = "hi";
+    try failTest(src, input, DestructError.exec_arg_error);
+}
+
+test "function: rpad negative" {
+    const src = "[a] a.rpad(-1)";
+    const input = "hi";
+    try failTest(src, input, DestructError.exec_arg_error);
+}
+
+test "function: lpad negative" {
+    const src = "[a] a.lpad(-1)";
+    const input = "hi";
+    try failTest(src, input, DestructError.exec_arg_error);
+}
+
 test "function: chained first and upper" {
     const src = "[ one two ] one.first(2).upper() two";
     const input = "aaaa bb";
