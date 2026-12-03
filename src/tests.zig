@@ -26,9 +26,9 @@ fn quickTest(src: []const u8, input: []const u8, expected: []const []const u8) !
 }
 
 fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const []const u8) !void {
-    var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    const allocator = gpa.allocator();
-    defer gpa.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     var colStep = collectStream(allocator);
 
@@ -42,23 +42,23 @@ fn quickMultiTest(src: []const u8, inputs: []const []const u8, expected: []const
     }
     try pgm.stream.reset(std.testing.io, allocator);
     const ret = colStep.collect.items.items[0];
-    try assertStrSlice(ret, expected[0..]);
+    try std.testing.expectEqualDeep(expected, ret);
 }
 
 fn failTest(src: []const u8, input: []const u8, expected_error: DestructError) !void {
-    var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    const allocator = gpa.allocator();
-    defer gpa.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     var colStep = collectStream(allocator);
     const pgm = compile(allocator, src, &colStep) catch |err| {
-        try expect(err == expected_error);
+        try std.testing.expectEqual(expected_error, err);
         return;
     };
     const splatInput = try splitInput(allocator, input);
 
     _ = pgm.stream.accept(std.testing.io, allocator, pgm.refMap, splatInput) catch |err| {
-        try expect(err == expected_error);
+        try std.testing.expectEqual(expected_error, err);
         return;
     };
     try pgm.stream.reset(std.testing.io, allocator);
@@ -67,34 +67,12 @@ fn failTest(src: []const u8, input: []const u8, expected_error: DestructError) !
 }
 
 fn failCompile(src: []const u8, expected_error: DestructError) !void {
-    var gpa = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    const allocator = gpa.allocator();
-    defer gpa.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     var colStep = collectStream(allocator);
-    _ = compile(allocator, src, &colStep) catch |err| {
-        expect(err == expected_error) catch |e| {
-            std.debug.print("Expected: {any} but got: {any}\n", .{ expected_error, err });
-            return e;
-        };
-        return;
-    };
-
-    return error.NotSame; //TODO: Change this error
-}
-
-fn assertStrSlice(a: [][]const u8, b: []const []const u8) error{NotSame}!void {
-    if (a.len != b.len) {
-        std.debug.print("These ar not the same len  {any} {any}\n", .{ a.len, b.len });
-        return error.NotSame;
-    }
-
-    for (a, 0..) |_, i| {
-        if (!std.mem.eql(u8, a[i], b[i])) {
-            std.debug.print("These are not eq: '{s}' '{s}' \n", .{ a[i], b[i] });
-            return error.NotSame;
-        }
-    }
+    try std.testing.expectError(expected_error, compile(allocator, src, &colStep));
 }
 
 // ============================================================================
