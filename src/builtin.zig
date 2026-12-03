@@ -70,14 +70,26 @@ pub fn resolveBuiltin(name: []const u8) DestructError!BuiltinFn {
     return DestructError.unknown_function;
 }
 
-fn assertArgsEq(name: []const u8, expected: usize, actual: usize) !void {
-    if (expected != actual) {
+fn assertArgsRange(name: []const u8, min: usize, max: ?usize, actual: usize) !void {
+    const ok = if (max) |m| (actual >= min and actual <= m) else (actual >= min);
+    if (ok) return;
+
+    if (max) |m| {
         std.debug.print(
-            "Failed to execute '{s}', expects {d} arguments but got {d}\n",
-            .{ name, expected, actual },
+            "Failed to execute '{s}', expects {d} to {d} arguments but got {d}\n",
+            .{ name, min, m, actual },
         );
-        return DestructError.exec_arg_error;
+    } else {
+        std.debug.print(
+            "Failed to execute '{s}', expects at least {d} arguments but got {d}\n",
+            .{ name, min, actual },
+        );
     }
+    return DestructError.exec_arg_error;
+}
+
+fn assertArgsEq(name: []const u8, expected: usize, actual: usize) !void {
+    return assertArgsRange(name, expected, expected, actual);
 }
 
 fn resolveCount(name: []const u8, ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, node: AstNode) !usize {
@@ -121,13 +133,7 @@ fn builtinFirst(ctx: *const runtime.Context, allocator: Allocator, refMap: []con
 }
 
 fn builtinSlice(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if ((args.len != 2) and (args.len != 3)) {
-        std.debug.print(
-            "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
-            .{ "slice", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("slice", 2, 3, args.len);
 
     const val = try resolveCharsValue(ctx, allocator, refMap, line, args[0]);
     const start_arg = try (try resolvePrimitiveValue(ctx, allocator, refMap, line, args[1])).toInt();
@@ -167,7 +173,7 @@ fn builtinIndex(ctx: *const runtime.Context, allocator: Allocator, refMap: []con
 fn builtinReplace(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     if ((args.len % 2) != 1) {
         std.debug.print(
-            "Failed to execute '{s}', expects a odd number of arguments arguments but got {d}\n",
+            "Failed to execute '{s}', expects an odd number of arguments but got {d}\n",
             .{ "replace", args.len },
         );
         return DestructError.exec_arg_error;
@@ -206,13 +212,7 @@ fn builtinRepeat(ctx: *const runtime.Context, allocator: Allocator, refMap: []co
 }
 
 fn builtinTrim(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if ((args.len != 1) and (args.len != 2)) {
-        std.debug.print(
-            "Failed to execute '{s}', expects 1 or 2 arguments but got {d}\n",
-            .{ "trim", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("trim", 1, 2, args.len);
 
     const v = try resolveCharsValue(ctx, allocator, refMap, line, args[0]);
     const trimChars = if (args.len == 2) try resolveCharsValue(ctx, allocator, refMap, line, args[1]) else " \t\r\n";
@@ -223,13 +223,7 @@ fn builtinTrim(ctx: *const runtime.Context, allocator: Allocator, refMap: []cons
 }
 
 fn builtinRPad(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if ((args.len != 2) and (args.len != 3)) {
-        std.debug.print(
-            "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
-            .{ "rpad", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("rpad", 2, 3, args.len);
     const arg1 = args[0];
     const asInt = try resolveCount("rpad", ctx, allocator, refMap, line, args[1]);
 
@@ -256,13 +250,7 @@ fn builtinRPad(ctx: *const runtime.Context, allocator: Allocator, refMap: []cons
 }
 
 fn builtinLPad(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if ((args.len != 2) and (args.len != 3)) {
-        std.debug.print(
-            "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
-            .{ "lpad", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("lpad", 2, 3, args.len);
     const arg1 = args[0];
     const asInt = try resolveCount("lpad", ctx, allocator, refMap, line, args[1]);
 
@@ -300,13 +288,7 @@ fn builtinStr(ctx: *const runtime.Context, allocator: Allocator, refMap: []const
 }
 
 fn builtinEnv(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if ((args.len != 1) and (args.len != 2)) {
-        std.debug.print(
-            "Failed to execute '{s}', expects 1 or 2 arguments but got {d}\n",
-            .{ "env", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("env", 1, 2, args.len);
 
     const name = try resolveCharsValue(ctx, allocator, refMap, line, args[0]);
     const default = if (args.len == 2) try resolveCharsValue(ctx, allocator, refMap, line, args[1]) else "";
@@ -334,13 +316,7 @@ fn builtinReadFile(ctx: *const runtime.Context, allocator: Allocator, refMap: []
 }
 
 fn builtinCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if (args.len == 0) {
-        std.debug.print(
-            "Failed to execute '{s}', expects atleast 1 arguments but got {d}\n",
-            .{ "cmd", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("cmd", 1, null, args.len);
 
     var argbuff = std.ArrayList([]const u8).empty;
 
@@ -386,13 +362,7 @@ const PipeWriter = struct {
 };
 
 fn builtinPipeCmd(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if (args.len <= 1) {
-        std.debug.print(
-            "Failed to execute '{s}', expects atleast 2 arguments but got {d}\n",
-            .{ "pipe", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("pipe", 2, null, args.len);
 
     const cmd = try resolveCharsValue(ctx, allocator, refMap, line, args[1]);
     const data = try resolveCharsValue(ctx, allocator, refMap, line, args[0]);
@@ -622,13 +592,7 @@ fn isGreaterThan(allocator: Allocator, a: PrimitiveValue, b: PrimitiveValue) !bo
 }
 
 fn builtinMin(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if (args.len < 1) {
-        std.debug.print(
-            "Failed to execute '{s}', expects atleast 1 arguments but got {d}\n",
-            .{ "min", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("min", 1, null, args.len);
 
     var ret: PrimitiveValue = try resolvePrimitiveValue(ctx, allocator, refMap, line, args[0]);
 
@@ -643,13 +607,7 @@ fn builtinMin(ctx: *const runtime.Context, allocator: Allocator, refMap: []const
 }
 
 fn builtinMax(ctx: *const runtime.Context, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
-    if (args.len < 1) {
-        std.debug.print(
-            "Failed to execute '{s}', expects atleast 1 arguments but got {d}\n",
-            .{ "max", args.len },
-        );
-        return DestructError.exec_arg_error;
-    }
+    try assertArgsRange("max", 1, null, args.len);
 
     var ret: PrimitiveValue = try resolvePrimitiveValue(ctx, allocator, refMap, line, args[0]);
 
