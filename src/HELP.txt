@@ -5,11 +5,14 @@ Example 2: dstr "'foo {_} bar {a}' a.first(2)"
 
 Built in functions:
 first(val num)
+slice(val start len?)
+index(val needle)
 rpad(val num ptrn?)
 lpad(val num ptrn?)
 upper(val)
 lower(val)
 replace(val s r)
+repeat(val n)
 trim(val ptrn?)
 length(val1)
 str(val...)
@@ -28,6 +31,7 @@ cmd(command args...)
 pipe(val command args...)
 max(val1 val2...)
 min(val1 val2...)
+sum(val...)
 
 Filters:
 

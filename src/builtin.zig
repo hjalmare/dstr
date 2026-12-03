@@ -26,12 +26,17 @@ const builtins = [_]Builtin{
     Builtin{ .name = "upper", .impl = builtinUpper },
     Builtin{ .name = "lower", .impl = builtinLower },
     Builtin{ .name = "first", .impl = builtinFirst },
+    Builtin{ .name = "slice", .impl = builtinSlice },
+    Builtin{ .name = "index", .impl = builtinIndex },
     Builtin{ .name = "rpad", .impl = builtinRPad },
     Builtin{ .name = "lpad", .impl = builtinLPad },
     Builtin{ .name = "replace", .impl = builtinReplace },
+    Builtin{ .name = "repeat", .impl = builtinRepeat },
     Builtin{ .name = "trim", .impl = builtinTrim },
     Builtin{ .name = "length", .impl = builtinLength },
     Builtin{ .name = "str", .impl = builtinStr },
+    // Numeric ops
+    Builtin{ .name = "sum", .impl = builtinSum },
     // Comparators
     Builtin{ .name = "eq", .impl = builtinEq },
     Builtin{ .name = "startsWith", .impl = builtinStartsWith },
@@ -98,6 +103,50 @@ fn builtinFirst(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: 
     return PrimitiveValue{ .chars = result };
 }
 
+fn builtinSlice(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    if ((args.len != 2) and (args.len != 3)) {
+        std.debug.print(
+            "Failed to execute '{s}', expects 2 or 3 arguments but got {d}\n",
+            .{ "slice", args.len },
+        );
+        return DestructError.exec_arg_error;
+    }
+
+    const val = try resolveCharsValue(io, allocator, refMap, line, args[0]);
+    const start_arg = try (try resolvePrimitiveValue(io, allocator, refMap, line, args[1])).toInt();
+    const len_arg = if (args.len == 3) try (try resolvePrimitiveValue(io, allocator, refMap, line, args[2])).toInt() else null;
+
+    const val_len: i64 = @intCast(val.len);
+    var start = start_arg;
+    if (start < 0) start += val_len;
+    if (start < 0) start = 0;
+    if (start >= val_len) {
+        return PrimitiveValue{ .chars = val[val.len..] };
+    }
+    const from: usize = @intCast(start);
+
+    var end: usize = val.len;
+    if (len_arg) |l| {
+        if (l <= 0) {
+            return PrimitiveValue{ .chars = val[from..from] };
+        }
+        const remaining = val_len - start;
+        if (l < remaining) {
+            end = @intCast(start + l);
+        }
+    }
+
+    return PrimitiveValue{ .chars = val[from..end] };
+}
+
+fn builtinIndex(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("index", 2, args.len);
+    const val = try resolveCharsValue(io, allocator, refMap, line, args[0]);
+    const needle = try resolveCharsValue(io, allocator, refMap, line, args[1]);
+    const found = std.mem.indexOf(u8, val, needle);
+    return PrimitiveValue{ .int = if (found) |i| @intCast(i) else -1 };
+}
+
 fn builtinReplace(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
     if ((args.len % 2) != 1) {
         std.debug.print(
@@ -119,6 +168,24 @@ fn builtinReplace(io: std.Io, allocator: Allocator, refMap: []const RefMap, line
     }
 
     return PrimitiveValue{ .chars = ret };
+}
+
+fn builtinRepeat(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    try assertArgsEq("repeat", 2, args.len);
+    const val = try resolveCharsValue(io, allocator, refMap, line, args[0]);
+    const n = try (try resolvePrimitiveValue(io, allocator, refMap, line, args[1])).toInt();
+
+    if (n <= 0) {
+        return PrimitiveValue{ .chars = "" };
+    }
+    const count = std.math.cast(usize, n) orelse return DestructError.Overflow;
+    const total = std.math.mul(usize, val.len, count) catch return DestructError.Overflow;
+
+    var buf = try allocator.alloc(u8, total);
+    for (0..count) |i| {
+        std.mem.copyForwards(u8, buf[i * val.len ..][0..val.len], val);
+    }
+    return PrimitiveValue{ .chars = buf };
 }
 
 fn builtinTrim(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
@@ -513,4 +580,13 @@ fn builtinMax(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: []
     }
 
     return ret;
+}
+
+fn builtinSum(io: std.Io, allocator: Allocator, refMap: []const RefMap, line: [][]const u8, args: []const AstNode) !PrimitiveValue {
+    var total: i64 = 0;
+    for (args) |arg| {
+        const v = try (try resolvePrimitiveValue(io, allocator, refMap, line, arg)).toInt();
+        total = std.math.add(i64, total, v) catch return DestructError.Overflow;
+    }
+    return PrimitiveValue{ .int = total };
 }

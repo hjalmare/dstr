@@ -413,6 +413,117 @@ test "function: replace with empty needle" {
     try quickTest(src, input, expectedOutput[0..]);
 }
 
+test "function: slice middle" {
+    const src = "[a] a.slice(1 3)";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"bcd"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: slice to end" {
+    const src = "[a] a.slice(2)";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"cdef"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: slice negative start" {
+    const src = "[a] a.slice(-2)";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"ef"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: slice clamps length" {
+    const src = "[a] a.slice(2 100)";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"cdef"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: slice past end" {
+    const src = "[a] a.slice(100)";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{""};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: slice zero length" {
+    const src = "[a] a.slice(1 0)";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{""};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: index found" {
+    const src = "[a] a.index('cd')";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"2"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: index not found" {
+    const src = "[a] a.index('zz')";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"-1"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: index empty needle" {
+    const src = "[a] a.index('')";
+    const input = "abcdef";
+    const expectedOutput = [_][]const u8{"0"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: sum" {
+    const src = "[a b] sum(a b)";
+    const input = "2 3";
+    const expectedOutput = [_][]const u8{"5"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: sum negative" {
+    const src = "[a b] sum(a b)";
+    const input = "-1 2";
+    const expectedOutput = [_][]const u8{"1"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: sum no args" {
+    const src = "[a] sum()";
+    const input = "x";
+    const expectedOutput = [_][]const u8{"0"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: sum non-numeric" {
+    const src = "[a] sum(a)";
+    const input = "x";
+    try failTest(src, input, DestructError.InvalidCharacter);
+}
+
+test "function: repeat" {
+    const src = "[a] a.repeat(3)";
+    const input = "ab";
+    const expectedOutput = [_][]const u8{"ababab"};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: repeat zero" {
+    const src = "[a] a.repeat(0)";
+    const input = "ab";
+    const expectedOutput = [_][]const u8{""};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
+test "function: repeat empty value" {
+    const src = "'{a}' a.repeat(2)";
+    const input = "";
+    const expectedOutput = [_][]const u8{""};
+    try quickTest(src, input, expectedOutput[0..]);
+}
+
 // ============================================================================
 // Streams
 // ============================================================================

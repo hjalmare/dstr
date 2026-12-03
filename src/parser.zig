@@ -839,7 +839,7 @@ pub fn readAstNode(allocator: Allocator, it: *StringReader) DestructError!AstNod
     const c = it.peek();
     if ((c == '\'') or (c == '"')) {
         return readStringExpression(allocator, it);
-    } else if (isDigit(c)) {
+    } else if (isDigit(c) or (c == '-')) {
         return readInteger(it);
     } else if (std.ascii.isAlphanumeric(c) and !isWhitespace(c) and (c != ')')) {
         const ret = readRefOrFun(allocator, it);

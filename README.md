@@ -95,6 +95,8 @@ There is currently a small selection of functions implemented.
 | Function                | Dot syntax              | Description                                                                           |
 |-------------------------|-------------------------|---------------------------------------------------------------------------------------|
 | `first(val num)`        | `val.first(num)`        | Takes the first `num` characters from `val`                                           |
+| `slice(val start len?)` | `val.slice(start len?)` | Takes `len` characters from `val` starting at `start`; a negative `start` counts from the end |
+| `index(val needle)`     | `val.index(needle)`     | Returns the index of `needle` in `val`, or `-1`                                       |
 | `rpad(val num)`         | `val.rpad(num)`         | Pads the right side of `val` with spaces so that it is `num` characters long          |
 | `rpad(val num ptrn)`    | `val.rpad(num ptrn)`    | Pads the right side of `val` with `ptrn` so that it is `num` characters long          |
 | `lpad(val num)`         | `val.lpad(num)`         | Pads the left side of `val` with spaces so that it is `num` characters long           |
@@ -102,6 +104,7 @@ There is currently a small selection of functions implemented.
 | `upper(val)`            | `val.upper()`           | Return the upper case version of `val`                                                |
 | `lower(val)`            | `val.lower()`           | Return the lower case version of `val`                                                |
 | `replace(val s r)`      | `val.replace(s r)`      | Replace all instances of the string `s` with `r` within `val`                         |
+| `repeat(val n)`         | `val.repeat(n)`         | Returns `val` repeated `n` times                                                      |
 | `trim(val)`             | `val.trim()`            | Remove all whitespace from both ends of var                                           |
 | `trim(val prtn)`        | `val.trim(ptrn)`        | Remove all characters in `ptrn` from both ends of var                                 |
 | `length(val1)`          | `val1.length()`         | Returns the length of the string `val1`                                               |
@@ -117,6 +120,9 @@ There is currently a small selection of functions implemented.
 | `if(pred tr fa)`        | `pred.if(tr fa)`        | If `pred` is true returns `tr` else `fa`  Example: `if(a.eq(b) 'same' 'not same')`    |
 | `cmd(command args..)`   | `command.cmd(args..)`   | Execute `command` with a optional list of args Example: `cmd('echo' '-n' a)`          |
 | `pipe(val cmd args..)`  | `val.pipe(cmd args..)`  | Execute `cmd` and pipe `val` out to `cmd` Example: `a.pipe('sed' 's/A/a/')`           |
+| `max(val1 val2...)`     | `val1.max(val2...)`     | Returns the largest of the arguments                                                  |
+| `min(val1 val2...)`     | `val1.min(val2...)`     | Returns the smallest of the arguments                                                 |
+| `sum(val...)`           | `val.sum()`             | Returns the sum of the arguments                                                      |
 
 
 ### Filtering 
